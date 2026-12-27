@@ -1,0 +1,294 @@
+import {makeStage} from './stage.js'
+import {createTracker} from './tracking.js'
+import {setupDesk} from './desk-live.js'
+import {setupEquibopDesk} from './equibop-desk.js'
+import {controllerLink} from './link.js'
+const id=k=>document.getElementById(k)
+const canvas=id('render'), options=[...document.querySelectorAll('[data-view]')]
+const link=location.pathname==='/control'?controllerLink(canvas):null
+if(link){
+  document.title='RoomCast • Private controls'
+  document.body.classList.add('controller')
+  id('deskPanel').querySelector('section p').textContent='Retina goes on the left laptop and the external display goes in the center. Only Show makes a preview visible to viewers. The right screen keeps its wallpaper.'
+  id('privacyInfo').textContent='The video shows the 3D room and any monitors you choose to show. Camera tracking stays on this Mac. Controls stay private.'
+  id('panel').querySelector('.keys').textContent='1–8 change angle · R recenter · W wave'
+  id('clean').remove()
+  const note=document.createElement('div')
+  note.id='privacy'
+  const title=document.createElement('strong')
+  title.textContent='Private preview'
+  note.setAttribute('role','status')
+  window.roomCastSharing=audio=>{
+    title.textContent=audio===true?'Sharing room · System audio on':'Sharing room · Private controls'
+    if(audio===true){
+      note.title='Private controls. System audio includes Discord voices and other Mac apps. End the share to stop audio.'
+      id('privacyInfo').textContent+=' System audio includes Discord voices and other Mac apps. Hiding a display keeps the sound on. End the share to stop it.'
+    }
+  }
+  const summary=document.createElement('span')
+  summary.id='screenSummary'
+  summary.textContent='Display feeds off'
+  note.append(title,summary)
+  document.querySelector('header .spacer').after(note)
+  const end=id('popout')
+  end.id='endSession'
+  end.querySelector('span').textContent='End session'
+  end.querySelector('use').setAttribute('href','#close')
+  end.onclick=link.close
+}
+let stage, desk, session='idle', actionTimer, pop=null, stream=null, cameraRequest=0, viewRequest=0
+const active=()=>['loading','searching','tracking'].includes(session)
+function hint(text,duration=3300){
+  clearTimeout(actionTimer)
+  id('hint').hidden=!text
+  id('hint').textContent=text
+  if(duration)actionTimer=setTimeout(()=>id('hint').hidden=true,duration)
+}
+function toggleSettings(open){
+  if(open)toggleDesk(false)
+  id('panel').hidden=!open
+  id('prefs').setAttribute('aria-expanded',open)
+}
+function toggleDesk(open){
+  if(open)toggleSettings(false)
+  else desk?.cancelList?.()
+  id('deskPanel').hidden=!open
+  id('desk').setAttribute('aria-expanded',open)
+}
+function setClean(on){
+  document.body.classList.toggle('clean',on)
+  toggleSettings(false)
+  toggleDesk(false)
+  if(!on)hint('')
+}
+function getDemo(){
+  return !active()&&id('demo').checked&&session!=='error'
+}
+const inHeadView=()=>document.querySelector('[data-view=head]').getAttribute('aria-pressed')==='true'
+function holdView(on){
+  const button=id('hold')
+  button.hidden=!inHeadView()||!active()
+  stage.input.holdView=on&&!button.hidden
+  button.setAttribute('aria-pressed',stage.input.holdView)
+  button.querySelector('span').textContent=stage.input.holdView?'Resume view':'Hold view'
+  button.querySelector('use').setAttribute('href',stage.input.holdView?'#resumeView':'#pauseView')
+}
+function updateStatus(status,message){
+  session=status
+  const names={loading:'Connecting…',tracking:'Tracking',searching:'Looking for face',error:'Camera off',stopped:'Camera off',idle:'Camera off'}
+  id('status').dataset.state=status
+  id('statusText').textContent=getDemo()?(link?'Camera off · Demo':'Demo motion'):names[status]
+  id('cameraText').textContent=active()?(status==='loading'?'Cancel':'Stop camera'):'Start camera'
+  id('cameraIcon').setAttribute('href',active()?'#stop':'#cam')
+  id('camera').classList.toggle('on',active())
+  id('recenter').disabled=status!=='tracking'
+  if(stage){
+    stage.input.demo=getDemo()
+    if(status!=='tracking')stage.input.pose=null
+    holdView(stage.input.holdView)
+  }
+  if(status==='error')hint(message,8500)
+  else if(status==='loading')hint('Look straight ahead while the camera starts.',4500)
+  else if(status==='tracking')hint('')
+}
+const tracker=createTracker({onStatus:updateStatus,onPose(pose){if(stage)stage.input.pose=pose}})
+async function refreshDevices(){
+  try{
+    const devices=await tracker.listDevices(),el=id('device')
+    const old=el.value
+    el.replaceChildren(new Option('Default camera',''))
+    devices.forEach((d,i)=>{if(d.deviceId)el.add(new Option(d.label||('Camera '+(i+1)),d.deviceId))})
+    if([...el.options].some(o=>o.value===old))el.value=old
+  }catch{}
+}
+async function startCamera(){
+  const rid=++cameraRequest
+  try{
+    await tracker.start(id('device').value||undefined)
+    if(rid===cameraRequest)await refreshDevices()
+  } catch(e){
+    if(rid===cameraRequest&&session!=='error'&&e.name!=='AbortError')updateStatus('error',e.message)
+  }
+}
+async function selectView(name){
+  if(!stage)return
+  const req=++viewRequest
+  try{
+    if(name==='orbit'||name==='head')hint('Loading 3D room…',0)
+    if(!await stage.change(name))return
+    for(const el of options)el.setAttribute('aria-pressed',el.dataset.view===name)
+    holdView(false)
+    if(name==='head')hint(active()?'R to recenter · F to hold the view':'Start camera to look around with your head.')
+    else hint(name==='orbit'?'Drag to rotate · Scroll to zoom · Right-drag to pan':'')
+  }catch(e){
+    if(link)return link.close()
+    if(req===viewRequest)hint('This angle could not load. Please reopen RoomCast.',6200)
+    console.error(e)
+  }
+}
+function outputState(open){
+  id('popout').classList.toggle('open',open)
+  id('popout').querySelector('span').textContent=open?'Show call window':'Open call window'
+}
+function releaseFeed(){
+  for(const t of stream?.getTracks()??[])t.stop()
+  stream=null
+}
+function detachCall(who){
+  if(pop===who){releaseFeed();pop=null;outputState(false)}
+}
+function attachCall(who,video){
+  if(pop!==who)return
+  releaseFeed()
+  stream=canvas.captureStream(maxFPS())
+  video.srcObject=stream
+  video.play().catch(()=>hint('Reopen the call window to resume playback.'))
+  outputState(true)
+}
+function showOutput(){
+  if(pop&&!pop.closed){pop.focus();return}
+  const w=Math.min(1280,screen.availWidth-52)
+  pop=window.open('output.html','RoomCastLive','popup=yes,resizable=yes,width='+w+',height='+Math.round(w*9/16))
+  if(!pop)hint('Allow pop-ups, or press H and share this window.',6000)
+  else hint('Choose “RoomCast Live” in the screen sharing menu of your call.',5600)
+}
+window.addEventListener('pagehide',()=>{
+  desk?.close()
+  releaseFeed()
+  if(pop&&!pop.closed)pop.close()
+  tracker.stop()
+})
+// A capped clock keeps the clean window active when the controls sit behind the call.
+function maxFPS(){
+  const size=id('quality').value
+  return size==='1920'?60:size==='3840'?24:30
+}
+let next=0,fastUntil=0,preview=true
+function tick(){
+  if(link?.closed)return
+  // Keep the paired renderers in lockstep. During scene loads, do not
+  // saturate the graphics queue while waiting for the previous draw.
+  if(link&&!link.canDraw(tick))return
+  const now=performance.now()
+  if(pop?.closed)window.detachCall(pop)
+  const tracking=active()||stage.input.desk
+  const fps=tracking||now<fastUntil?maxFPS():Math.min(maxFPS(),30)
+  const step=(!link&&document.hidden&&!pop&&!tracking&&!stage.input.screens.some(Boolean))?200:1000/fps
+  if(now>=next-1||next-now>step){
+    if(!preview)tracker.poll(now)
+    stage.draw(now,preview)
+    next=next>now-step*.65&&next<=now+1?next+step:now+step
+  }
+  setTimeout(tick,Math.max(1,next-performance.now()-.6))
+}
+const viewSettings=['smoothing','turn','tilt','comfort']
+const saved=['hands','quality','amount','demo','darkRoom',...viewSettings]
+function restore(){
+  for(const k of saved){
+    const el=id(k)
+    const val=localStorage.getItem('rc.'+k)
+    if(val!=null){
+      if(el.type==='checkbox')el.checked=val==='true'
+      else if(el.type==='range'||[...el.options].some(o=>o.value===val))el.value=val
+    }
+    el.addEventListener('change',()=>localStorage.setItem('rc.'+k,el.type==='checkbox'?el.checked:el.value))
+  }
+}
+function viewPreferences(){
+  stage.input.turn=Number(id('turn').value)/100
+  stage.input.smoothing=Number(id('smoothing').value)/100
+  stage.input.comfort=id('comfort').checked
+  const tilt=Number(id('tilt').value)
+  stage.input.tilt=tilt*Math.PI/180
+  for(const [key,label] of [['turn',stage.input.turn.toFixed(1)+'×'],['smoothing',id('smoothing').value+'%'],['tilt',(tilt>0?'+':'')+tilt+'°']]){
+    document.querySelector('output[for='+key+']').value=label
+    id(key).setAttribute('aria-valuetext',label)
+  }
+}
+function applySettings(){
+  tracker.setHands(id('hands').checked)
+  stage.input.darkRoom=id('darkRoom').checked
+  stage.input.amount=Number(id('amount').value)/100
+  viewPreferences()
+  stage.quality(Number(id('quality').value))
+  updateStatus(session)
+}
+function bind(){
+  if(link){
+    window.roomCastPreview=visible=>{preview=visible}
+    desk=setupEquibopDesk(stage.input,hint)
+  }else{
+    desk=setupDesk(stage.input,hint)
+    window.stopRoomCastScreens=desk.stopScreens
+    window.detachCall=detachCall
+    window.attachCall=attachCall
+    id('popout').onclick=showOutput
+    id('clean').onclick=()=>setClean(true)
+    canvas.addEventListener('dblclick',()=>setClean(!document.body.classList.contains('clean')))
+  }
+  id('desk').onclick=()=>toggleDesk(id('deskPanel').hidden)
+  id('deskDismiss').onclick=()=>toggleDesk(false)
+  options.forEach(el=>el.onclick=()=>selectView(el.dataset.view))
+  id('camera').onclick=()=>{if(active()){++cameraRequest;tracker.stop();hint('Camera stopped.')}else startCamera()}
+  id('hold').onclick=()=>holdView(!stage.input.holdView)
+  id('recenter').onclick=()=>{holdView(false);tracker.recenter();hint('Centered on your current position.')}
+  id('gesture').onclick=()=>{fastUntil=performance.now()+2100;stage.wave()}
+  id('prefs').onclick=()=>{toggleSettings(id('panel').hidden);if(!id('panel').hidden)refreshDevices()}
+  id('dismiss').onclick=()=>toggleSettings(false)
+  id('device').onchange=()=>{if(active())startCamera()}
+  id('hands').onchange=e=>tracker.setHands(e.target.checked)
+  id('darkRoom').onchange=e=>stage.input.darkRoom=e.target.checked
+  id('amount').oninput=e=>stage.input.amount=Number(e.target.value)/100
+  for(const k of viewSettings)id(k).oninput=viewPreferences
+  id('resetView').onclick=()=>{
+    for(const k of viewSettings){
+      const el=id(k)
+      if(el.type==='checkbox')el.checked=el.defaultChecked
+      else el.value=el.defaultValue
+      el.dispatchEvent(new Event('change'))
+    }
+    viewPreferences()
+  }
+  id('quality').onchange=e=>{stage.quality(Number(e.target.value));if(pop&&!pop.closed)window.attachCall(pop,pop.document.querySelector('video'))}
+  id('demo').onchange=()=>updateStatus(session)
+  document.addEventListener('pointerdown',e=>{
+    if(!e.target.closest('#panel, #prefs'))toggleSettings(false)
+    if(!e.target.closest('#deskPanel, #desk, #stopScreens'))toggleDesk(false)
+  })
+  window.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return
+    if(e.key==='Escape'){
+      if(e.shiftKey)desk.stopScreens()
+      setClean(false);return
+    }
+    const k=e.key.toLowerCase()
+    if(k==='f'&&!id('hold').hidden&&e.target.tagName!=='SELECT')id('hold').click()
+    if(['SELECT','INPUT'].includes(e.target.tagName))return
+    if(!link&&k==='h')setClean(!document.body.classList.contains('clean'))
+    if(k==='r')id('recenter').click()
+    if(k==='w')id('gesture').click()
+    if(options[Number(k)-1])options[Number(k)-1].click()
+  })
+}
+// Let the loopback server exit after the last studio window closes.
+if(!link){
+  const connection=new EventSource('/presence')
+  window.addEventListener('pagehide',()=>connection.close())
+}
+async function boot(){
+  if(!link)restore()
+  stage=await makeStage(canvas,link?.publish)
+  if(link?.closed)return
+  applySettings()
+  bind()
+  tick()
+  if(link)await window.roomCastReady
+  id('wait').hidden=true
+  document.body.dataset.ready='true'
+  if(!link)canvas.addEventListener('webglcontextlost',()=>{tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
+}
+boot().catch(error=>{
+  if(link)return link.close()
+  id('wait').textContent='RoomCast could not open the 3D scene. Start the app with hardware acceleration enabled in Chrome.'
+  console.error(error)
+})

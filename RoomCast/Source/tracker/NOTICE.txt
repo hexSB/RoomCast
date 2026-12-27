@@ -1,0 +1,25 @@
+MediaPipe Tasks Vision
+Copyright Google LLC and The MediaPipe Authors
+Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+The local JavaScript and WebAssembly runtime was copied from
+@mediapipe/tasks-vision 0.10.32. The original vision_bundle.cjs is named
+vision_bundle.js here for delivery as a classic browser worker script.
+The files under wasm/ are the original SIMD and non-SIMD builds.
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.32
+https://github.com/google-ai-edge/mediapipe
+
+The model bundles below are unchanged Google MediaPipe FP16 models, version 1.
+The LiteRT Community model cards linked below list Apache License 2.0 and the
+same SHA-256 digests. These URLs are provenance references only. The app
+loads its runtime and models from this folder on the local machine.
+
+Face Landmarker
+https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/blob/main/face_landmarker.task
+SHA-256 64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff
+
+Hand Landmarker
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/blob/main/hand_landmarker.task
+SHA-256 fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1

@@ -1,0 +1,129 @@
+'use strict'
+// Loopback only. No write endpoints, telemetry, accounts, or recording.
+const {createServer}=require('node:http')
+const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
+const {spawn}=require('node:child_process')
+const studio=path.join(__dirname,'Studio')
+const types={'.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.html':'text/html; charset=utf-8','.glb':'model/gltf-binary','.wasm':'application/wasm','.webp':'image/webp','.bin':'application/octet-stream','.task':'application/octet-stream','.json':'application/json','.txt':'text/plain'}
+const name='127.0.0.1'
+const room=process.argv.includes('--equibop')
+const ticket=room?require('node:crypto').randomUUID():null
+// The browser process adds the session ticket. Each top-level page also
+// receives its own role key. A clean renderer cannot list, start or publish
+// displays, and a control page cannot upload pictures to the monitor route.
+const keys=room?{control:require('node:crypto').randomUUID(),clean:require('node:crypto').randomUUID()}:null
+const monitors=room?require('./monitor-service.cjs').createMonitorService(path.join(__dirname,'..','MacOS','RoomCast')):null
+const service=room||process.argv.includes('--serve')
+let host,child,shutdown,connected=0
+function activity(res){
+  const executable=path.join(__dirname,'..','MacOS','RoomCast')
+  const feed=spawn(executable,['--desk-activity'],{stdio:['ignore','pipe','ignore']})
+  res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'})
+  res.once('close',()=>{if(feed.exitCode===null)feed.kill()})
+  feed.once('error',()=>res.end())
+  feed.stdout.on('error',()=>res.end()).pipe(res)
+}
+function closeAfter(delay){
+  clearTimeout(shutdown)
+  shutdown=setTimeout(()=>{
+    if(connected)return
+    server.close();server.closeAllConnections()
+  },delay)
+}
+const server=createServer((req,res)=>{
+  function reject(code){res.writeHead(code);res.end()}
+  if(!host||req.headers.host!==host)return reject(403)
+  const raw=req.url.split('?')[0]
+  // The isolated Equibop session gets its own port, session header and two entry points.
+  if(room){
+    if(req.headers['x-roomcast-session']!==ticket)return reject(403)
+    if(raw==='/'||raw.endsWith('.html')||raw==='/presence')return reject(404)
+    if(raw.startsWith('/monitors/')){
+      if(req.method!=='POST'||req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']!=='same-origin'||
+         req.headers['transfer-encoding']||Number(req.headers['content-length']??0)!==0)return reject(403)
+      const role=Object.keys(keys).find(k=>keys[k]===req.headers['x-roomcast-monitor'])
+      if(!role)return reject(403)
+      return monitors.handle(req,res,role)
+    }
+  }else if(raw==='/clean'||raw==='/control'||raw==='/clean.html'||raw==='/clean.js')return reject(404)
+  if(!room&&raw.startsWith('/monitors/'))return reject(404)
+  if(raw==='/desk-input'){
+    if(req.method!=='POST'||req.headers.origin!=='http://'+host||
+        req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='desk')return reject(403)
+    return activity(res)
+  }
+  if(!['GET','HEAD'].includes(req.method))return reject(403)
+  if(service&&raw==='/presence'){res.writeHead(204);return res.end()}
+  if(raw==='/presence'){
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'})
+    res.write(': open\n\n')
+    connected++
+    clearTimeout(shutdown)
+    const beat=setInterval(()=>res.write(': active\n\n'),15000)
+    res.once('close',()=>{clearInterval(beat);if(--connected===0)closeAfter(5000)})
+    return
+  }
+  const file=raw==='/'||raw==='/control'?'index.html':raw==='/clean'?'clean.html':raw.slice(1)
+  if(!/^[a-zA-Z0-9_./-]+$/.test(file)||file.includes('..')||file.startsWith('/'))return reject(400)
+  const src=path.join(studio,file)
+  const type=types[path.extname(src)]
+  const stat=fs.statSync(src,{throwIfNoEntry:false})
+  if(!type||!stat?.isFile())return reject(404)
+  let page
+  if(room&&(raw==='/control'||raw==='/clean')){
+    if(req.headers['sec-fetch-dest']!=='document'||req.headers['sec-fetch-mode']!=='navigate')return reject(403)
+    page=Buffer.from(fs.readFileSync(src,'utf8').replace('</head>',
+      '<meta name="roomcast-monitor" content="'+keys[raw.slice(1)]+'"></head>'))
+  }
+  res.writeHead(200,{
+    'Content-Type':type,'Content-Length':page?.length??stat.size,
+    'Cache-Control':room?'no-store':'no-cache',
+    'X-Content-Type-Options':'nosniff',
+    'Cross-Origin-Resource-Policy':'same-origin',
+    'Content-Security-Policy':raw==='/clean'?
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; media-src 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'":
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    'Permissions-Policy':file==='index.html'?
+      'camera=(self), microphone=(), geolocation=(), display-capture='+(room?'()':'(self)'):
+      'camera=(), microphone=(), geolocation=(), display-capture=()',
+    'Referrer-Policy':'no-referrer'
+  })
+  if(req.method==='HEAD')return res.end()
+  if(page)return res.end(page)
+  fs.createReadStream(src).on('error',()=>res.destroy()).pipe(res)
+})
+if(room){
+  function endSession(){
+    monitors.close()
+    server.close()
+    server.closeAllConnections()
+    process.stdin.destroy()
+  }
+  process.stdin.resume()
+  process.stdin.once('end',endSession)
+  process.once('SIGTERM',endSession)
+}
+function open(){
+  if(host)return
+  host=name+':'+server.address().port
+  const root='http://'+host+'/'
+  if(room){process.stdout.write(JSON.stringify({port:server.address().port,ticket})+'\n');return}
+  if(service){console.log(root);return}
+  const profile=path.join(os.homedir(),'Library','Application Support','RoomCast','Browser')
+  const chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  child=spawn(chrome,[
+    '--user-data-dir='+profile,'--no-first-run','--no-default-browser-check',
+    '--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling','--disable-background-networking',
+    '--disable-background-mode','--disable-sync','--disable-extensions',
+    '--window-size=1220,850','--app='+root
+  ],{stdio:'ignore'})
+  child.on('error',()=>{server.close();process.exitCode=1})
+  child.unref()
+  closeAfter(45000)
+}
+server.on('error',e=>{
+  if(e.code==='EADDRINUSE'&&!host&&!service)server.listen(0,name)
+  else{console.error(e);process.exitCode=1}
+})
+server.listen(service?0:51423,name,open)

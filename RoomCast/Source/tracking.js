@@ -1,0 +1,200 @@
+// A session owns the camera and inference worker. Nothing starts until start().
+export function createTracker({ onPose, onStatus }) {
+  let session = null;
+  let hands = true;
+
+  function release(s) {
+    session = null;
+    clearTimeout(s.timer);
+    clearTimeout(s.lostTimer);
+    clearTimeout(s.due);
+    if (s.vfc != null) s.video.cancelVideoFrameCallback(s.vfc);
+    clearTimeout(s.watchdog);
+    window.removeEventListener('pagehide', stop);
+    s.worker?.terminate();
+    s.stream?.getTracks().forEach(track => {
+      track.onended = null;
+      track.stop();
+    });
+    s.video.pause();
+    s.video.srcObject = null;
+  }
+
+  function stop() {
+    if (!session) return;
+    const s = session;
+    release(s);
+    s.reject(new DOMException('Camera start cancelled.', 'AbortError'));
+    onStatus('stopped');
+  }
+
+  function fail(s, error) {
+    if (session !== s) return;
+    release(s);
+    const message = {
+      NotAllowedError: 'Allow camera access in this browser and in system settings, then retry.',
+      NotFoundError: 'No camera found. Connect a camera and retry.',
+      NotReadableError: 'Camera unavailable. Close other apps using it and retry.',
+      OverconstrainedError: 'The selected camera is unavailable. Pick a different camera.',
+    }[error.name] || error.message || 'Camera tracking failed. Try restarting the camera.';
+    s.reject(new Error(message));
+    onStatus('error', message);
+  }
+
+  // Transfer only the most recent frame. Never queue behind slow inference.
+  function capture(s, now) {
+    const { video } = s;
+    if (video.readyState < 2 || video.currentTime === s.frame) return;
+    if (s.busy) {
+      s.pending = true;
+      return;
+    }
+    // Compositor callbacks can arrive early, especially without a visible
+    // preview. Recheck the newest frame at the deadline instead of losing
+    // a camera interval. Never buffer a bitmap or start a second inference.
+    if (now + 5 < s.next) {
+      s.due ??= setTimeout(() => {
+        s.due = null;
+        if (session === s) capture(s, performance.now());
+      }, s.next - now);
+      return;
+    }
+    clearTimeout(s.due);
+    s.due = null;
+    s.frame = video.currentTime;
+    s.busy = true;
+    const interval = 1000 / 30;
+    s.next = (now - s.next > interval ? now : s.next) + interval;
+    createImageBitmap(video).then(bitmap => {
+      if (session !== s) return bitmap.close();
+      try {
+        s.worker.postMessage({ type: 'frame', bitmap, now }, [bitmap]);
+      } catch (error) {
+        bitmap.close();
+        throw error;
+      }
+    }).catch(error => fail(s, error));
+  }
+
+  function schedule(s) {
+    let lastCallback = -Infinity;
+    const frame = () => {
+      if (session !== s) return;
+      lastCallback = performance.now();
+      capture(s, lastCallback);
+      s.vfc = s.video.requestVideoFrameCallback(frame);
+    };
+    if (s.video.requestVideoFrameCallback) frame();
+
+    // The window being shared can sit behind another app. Some browsers
+    // stop delivering compositor callbacks while camera frames still arrive.
+    const watch = () => {
+      if (session !== s) return;
+      const now = performance.now();
+      const polling = document.hidden || now - lastCallback > 110;
+      if (polling) capture(s, now);
+      s.watchdog = setTimeout(watch, polling ? 33 : 120);
+    };
+    watch();
+  }
+
+  async function open(s, deviceId) {
+    if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext)
+      throw new Error('Open the app on localhost in a browser with camera access.');
+    if (!window.Worker || !window.createImageBitmap || !window.OffscreenCanvas)
+      throw new Error('This browser lacks local tracking support. Try a current version of Chrome.');
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
+        width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 },
+      },
+      audio: false,
+    });
+    // The browser permission prompt can outlive this session.
+    if (session !== s) return stream.getTracks().forEach(track => track.stop());
+    s.stream = stream;
+    for (const track of stream.getVideoTracks()) {
+      track.onended = () => fail(s, new Error('Camera disconnected. Reconnect it and retry.'));
+    }
+    s.timer = setTimeout(() => fail(s, new Error('Camera or local models took too long to start.')), 20000);
+
+    const worker = s.worker = new Worker(new URL('./tracker/worker.js', document.baseURI));
+    worker.onerror = () => fail(s, new Error('Could not load the local tracking worker.'));
+    worker.onmessage = ({ data }) => {
+      if (session !== s) return;
+      if (data.type === 'error') return fail(s, new Error(data.message));
+      if (data.type === 'ready') {
+        s.ready = true;
+        begin(s);
+      }
+      if (data.type === 'result') {
+        s.busy = false;
+        // If another decoded frame arrived during inference, sample the newest
+        // one now instead of waiting a whole extra camera interval.
+        if (s.pending) {
+          s.pending = false;
+          capture(s, performance.now());
+        }
+        if (!data.pose) return;
+        if (!s.tracking) {
+          s.tracking = true;
+          onStatus('tracking');
+        }
+        clearTimeout(s.lostTimer);
+        s.lostTimer = setTimeout(() => {
+          s.tracking = false;
+          onStatus('searching');
+        }, 450);
+        if (!hands) data.pose.leftHand = data.pose.rightHand = null;
+        onPose(data.pose);
+      }
+    };
+    worker.postMessage({ type: 'init', hands });
+
+    // Detached, silent video. Only the local worker ever receives the pixels.
+    s.video.muted = true;
+    s.video.playsInline = true;
+    s.video.srcObject = stream;
+    await s.video.play();
+    s.playing = true;
+    begin(s);
+  }
+
+  function begin(s) {
+    if (session !== s || !s.ready || !s.playing) return;
+    clearTimeout(s.timer);
+    onStatus('searching');
+    schedule(s);
+    s.resolve();
+  }
+
+  return {
+    start(deviceId) {
+      stop();
+      return new Promise((resolve, reject) => {
+        const s = session = { video: document.createElement('video'), resolve, reject, next: 0 };
+        window.addEventListener('pagehide', stop);
+        onStatus('loading');
+        open(s, deviceId).catch(error => fail(s, error));
+      });
+    },
+    stop,
+    // Without private canvas draws the compositor can miss individual
+    // callbacks. Use the existing scene clock to check for a fresh frame.
+    poll(now) {
+      if (session?.playing && session.ready && now >= session.next) capture(session, now);
+    },
+    recenter() {
+      session?.worker?.postMessage({ type: 'recenter' });
+    },
+    setHands(enabled) {
+      hands = !!enabled;
+      session?.worker?.postMessage({ type: 'hands', hands });
+    },
+    async listDevices() {
+      const devices = await navigator.mediaDevices?.enumerateDevices?.();
+      return devices?.filter(device => device.kind === 'videoinput') || [];
+    },
+  };
+}

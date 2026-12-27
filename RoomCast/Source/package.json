@@ -1,0 +1,17 @@
+{
+  "name": "roomcast-studio",
+  "version": "1.0.0",
+  "description": "Local seated avatar and room for window sharing",
+  "scripts": {
+    "test": "node tracker-tests/pose.mjs && node tracker-tests/cadence.mjs && node tracker-tests/smoke.mjs && node test.mjs && node avatar-tests/motion.cjs && node desk-test.mjs",
+    "build": "./package.sh"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.32",
+    "esbuild": "^0.27.2",
+    "playwright": "^1.58.2",
+    "three": "^0.180.0"
+  },
+  "private": true
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>RoomCast</string>
+<key>CFBundleDisplayName</key><string>RoomCast</string>
+<key>CFBundleExecutable</key><string>RoomCast</string>
+<key>CFBundleIconFile</key><string>RoomCast.icns</string>
+<key>CFBundleIdentifier</key><string>local.roomcast.studio</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.3</string>
+<key>NSScreenCaptureUsageDescription</key><string>Preview the display you choose and, only when you click Show, place it on a RoomCast desk monitor.</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+</dict></plist>
