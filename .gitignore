@@ -38,3 +38,11 @@ RoomCast/Model/
 RoomCast/Gallery/
 RoomCast/Source/tracker/vision_bundle.js
 RoomCast/Source/tracker/wasm/
+
+# Local scene authoring and export tools
+/RoomCast/Source/room.py
+/RoomCast/Source/export.py
+/RoomCast/Source/head-plate.py
+/RoomCast/Source/verify_model.py
+/RoomCast/Source/produce.sh
+/RoomCast/Source/run.sh
