@@ -28,6 +28,7 @@ export function createTracker({ onPose, onStatus }) {
     if (s.receive) {
       webview.removeEventListener('message', s.receive);
       webview.postMessage({ type: 'track-stop' });
+      s.done?.(); // Lets the feed close the frame it is waiting on.
     }
     s.reader?.cancel().catch(() => {});
     s.stream?.getTracks().forEach(track => {
