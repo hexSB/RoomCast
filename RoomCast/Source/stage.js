@@ -443,8 +443,15 @@ export async function makeStage(canvas,publish=null){
     if(name==='orbit'){
       controls=new OrbitControls(room.camera,canvas)
       controls.target.set(-.16,.94,.04)
-      controls.maxDistance=6.44;controls.minDistance=.56
-      controls.maxPolarAngle=1.52;controls.minPolarAngle=.12
+      controls.maxDistance=6.44;controls.minDistance=.3
+      controls.maxPolarAngle=Math.PI-.12;controls.minPolarAngle=.12
+      controls.maxTargetRadius=8
+      controls.zoomToCursor=true
+      // Zoom slows to a stop at the pivot. Keep the pivot ahead so scrolling flies on through the room.
+      controls.addEventListener('start',()=>{
+        const {target,object}=controls,ahead=target.clone().sub(object.position)
+        if(ahead.length()<.8)target.copy(object.position).add(ahead.setLength(.8))
+      })
       controls.enableDamping=true;controls.dampingFactor=.18
       controls.update()
     }
@@ -466,7 +473,11 @@ export async function makeStage(canvas,publish=null){
     }
     const {pose,mouse}=motion(values,input.desk,dt,t)
     const screens=input.screens
-    controls?.update()
+    if(controls){
+      controls.update()
+      const lift=Math.max(0,.08-room.camera.position.y) // Stay above the floor.
+      room.camera.position.y+=lift;controls.target.y+=lift
+    }
     room.render(pose,mouse,t,dt,screens,input.darkRoom,preview)
     if(publish)publish({pose,mouse,t,dt,view,width:canvas.width,camera:room.camera,
       darkRoom:input.darkRoom,feeds:screens.map(s=>s?.revision?s.id:0)})

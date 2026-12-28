@@ -130,7 +130,7 @@ async function selectView(name){
     for(const el of options)el.setAttribute('aria-pressed',el.dataset.view===name)
     holdView(false)
     if(name==='head')hint(active()?'R to recenter · F to hold the view':'Start camera to look around with your head.')
-    else hint(name==='orbit'?'Drag to rotate · Scroll to zoom · Right-drag to pan':'')
+    else hint(name==='orbit'?'Drag to rotate · Scroll to fly to the pointer · Right-drag to move':'')
   }catch(e){
     if(link)return link.close()
     if(req===viewRequest)hint('This angle could not load. Please reopen RoomCast.',6200)

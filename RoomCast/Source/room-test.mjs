@@ -84,6 +84,7 @@ try{
   assert.equal(await importRoom(p,room('my ROOM!')),undefined)
   assert.equal(saved().room,'My room-')
   assert.equal(await p.inputValue('#room'),'My room-')
+  assert(await p.isVisible('header #room'))
   assert.deepEqual(await p.locator('.monitor strong').allTextContents(),['Screen 1','Screen 2'])
   await showCards(p)
   await view(p,'wide')
@@ -99,6 +100,16 @@ try{
     assert(Math.hypot(seen.x-want.x,seen.y-want.y)<.05,JSON.stringify({seen,want}))
   }
   for(const name of ['front','face','across','keys','room','orbit','head'])await view(p,name)
+  // Scrolling at a screen in Orbit keeps going until the camera is through it, and back out again.
+  await view(p,'orbit')
+  const aim=(await cards(p))[1],box=await p.locator('#render').boundingBox()
+  assert(aim.n>150,'card not visible in Orbit')
+  await p.mouse.move(box.x+aim.x*box.width,box.y+aim.y*box.height)
+  const scroll=async(times,by)=>{for(let i=0;i<times;i++){await p.mouse.wheel(0,by);await p.waitForTimeout(16)}await p.waitForTimeout(400)}
+  await scroll(120,-100)
+  assert.equal((await cards(p))[1].n,0,'Orbit stopped in front of the screen')
+  await scroll(120,100)
+  assert((await cards(p))[1].n>0,'Orbit did not come back')
   await p.click('#prefs')
   await p.check('#darkRoom')
   await p.waitForTimeout(300)
@@ -145,7 +156,6 @@ try{
     assert(await p.isHidden('#liveCount'))
   }
   assert.match(await importRoom(p,room('screens-17',only(17))),/up to 16/)
-  await p.click('#prefs')
   await p.evaluate(()=>{window.beforeImport=true})
   await p.selectOption('#room','My room-')
   await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready)
@@ -200,7 +210,6 @@ try{
   await p.reload();await p.waitForSelector('[data-ready]')
   assert.match(await p.innerText('#hint'),/bedroom is shown/)
   assert.equal(await p.locator('.monitor strong').first().textContent(),'Laptop')
-  await p.click('#prefs')
   await p.evaluate(()=>{window.beforeImport=true})
   await p.selectOption('#room','')
   await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready)

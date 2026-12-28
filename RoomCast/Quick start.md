@@ -39,7 +39,7 @@ An ordinary **Screens & windows** share can expose everything in its source. If 
 ## Custom rooms
 
 1. Open **Settings → Import a room → Import…** and choose a `.glb` made for RoomCast. Its seat and monitors are placed automatically. A room can have one to 16 screens. RoomCast explains what is wrong if the file does not follow the standard.
-2. The room opens by itself next time, in the standalone studio and in Equibop. Switch rooms or return to **Bedroom** under **Settings → Room**. In Equibop, a new choice applies the next time you open RoomCast.
+2. The room opens by itself next time, in the standalone studio and in Equibop. Switch rooms or return to **Bedroom** with the room menu at the top of the window. In Equibop, a new choice applies the next time you open RoomCast.
 3. To share a room, send its `.glb`. The other person imports it the same way. Importing a file with the same name replaces the earlier version.
 
 To make a room from a picture, open this repository in Claude Code, attach the picture and ask for a RoomCast room. The [roomcast-room skill](../.claude/skills/roomcast-room/SKILL.md) has the measurements, a starter room and a checker. Imported rooms are drawn live in 3D. The bedroom uses prerendered pictures, so its lighting is more detailed.
@@ -98,7 +98,7 @@ Share only **RoomCast Live** in the call. Everyone watching that window can see 
 ## Controls
 
 - **1–8** switch between Studio, Portrait, Desk, POV, Wide, Room, Orbit and Head POV.
-- **Orbit** loads the interactive cutaway. Drag to rotate, scroll to zoom and right-drag to pan. Click Orbit again to reset.
+- **Orbit** loads the interactive cutaway. Drag to rotate, scroll to fly toward whatever is under the pointer and right-drag to move sideways, up or down. You can go anywhere in the room. Click Orbit again to reset.
 - **W** waves. **R** recenters. **F** holds or resumes the Head POV camera.
 - **H** or a double-click hides the controls. Press **Esc** to show them. Use this mode if your call app cannot list the separate window.
 
