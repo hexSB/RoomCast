@@ -23,9 +23,26 @@ These are medians of alternating 12-second runs on a Ryzen 7 5700X and RTX 5070 
 - **Tracking.** The same MediaPipe 0.10.32 models run natively instead of in WebAssembly. CPU per picture fell from 24–26 to 12–13 ms for a face and from 56–60 to 27–29 ms with both hands. Differences from the old tracker are mostly within the change it shows when started one frame later.
 - **Drawing.** The avatar takes 12 draws instead of 50. Across 44 compared pictures the largest difference was 1/255 on at most 6 pixels. The preview draws at 30 fps while video is on and another window is in use, because the camera takes 30. Nothing is drawn when nobody can see it.
 - **Rejected.** Eight browser flags, a desynchronized canvas and frozen matrices gained nothing measurable. More tracking threads cost more CPU in total.
-- **Not done.** In a separate test DirectML ran the models with about 7 ms of CPU and 2.6 ms of GPU per frame, against 21 ms of CPU. It needs a rewrite of MediaPipe's steps around the models and was only tried on the RTX 5070 Ti.
 
-Run [benchmark.mjs](Windows/benchmark.mjs) on Windows to repeat this. [webcam.mjs](Windows/webcam.mjs) makes the clips.
+### Tracking on the graphics card
+
+**Settings → Track on graphics card** is off by default. It runs the same models through DirectML, which is part of Windows, so the installer stays at 33 MB.
+
+| Scenario | CPU %, off → on | Memory MiB | GPU % | Tracked poses per second |
+| --- | ---: | ---: | ---: | ---: |
+| Face, Studio view | 101 → 47 | 381 → 352 | 4 → 8 | 30 → 30 |
+| Face, another window in use | 88 → 34 | 367 → 338 | 2 → 6 | 30 → 29 |
+| Face, Head POV | 95 → 48 | 494 → 465 | 3 → 8 | 30 → 30 |
+| Face and both hands | 137 → 53 | 397 → 363 | 4 → 10 | 26 → 29 |
+
+RoomCast.exe, which does the tracking, went from 91% to 5% with both hands. The rest is drawing and the webcam. These are medians of three alternating 15-second runs on the same PC while it was busy with other programs, so the "off" numbers are higher than in the table above. Both ways of tracking dropped below 27 poses per second with both hands in at least one run. The switch also takes about 87 MiB of video memory.
+
+- **Accuracy.** On five clips both ways found the same faces, hands and left/right labels, and the landmarks differed by about as much as the tracker's own noise. In harder clips one frame differed: the graphics card still saw a hand that was leaving the picture.
+- **Fallback.** Each model must give the right answer within 8 ms when the switch is turned on. Otherwise, or if the graphics card stops working later, the processor takes over and the page says so.
+- **First use.** Turning it on for the first time can pause tracking for about 3 seconds. Later it takes about 1 second.
+- **Not tested.** Laptops, Intel, AMD and built-in graphics, PCs with two graphics cards, and Windows 10. The most economical card that passes the check is used, so a slow one could still fall short of 30 poses per second with both hands.
+
+Run [benchmark.mjs](Windows/benchmark.mjs) on Windows to repeat this. [webcam.mjs](Windows/webcam.mjs) makes the clips. Add `gpu` at the end to turn the switch on.
 
 ## Mac and Equibop
 

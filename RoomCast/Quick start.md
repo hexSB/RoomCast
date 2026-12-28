@@ -18,6 +18,8 @@ Steps: [Equibop plugin](#in-equibop), [Mac app](#use-roomcast-as-your-camera-in-
 
 OBS is not needed. The camera shows black until you start video and a dimmed last picture after you stop. The views, desk setup and controls below work the same way. Equibop sharing is only on the Mac.
 
+To use less processor, turn on **Settings → Track on graphics card**. It starts off. Turn it off again if a game slows down. If your graphics card cannot run it, RoomCast says so and keeps using the processor.
+
 ## In Equibop
 
 1. End any ordinary desktop share, then choose **Share Screen → RoomCast → Open RoomCast**. Pick a view in the private window. Camera tracking, input tracking and display capture all start off.
