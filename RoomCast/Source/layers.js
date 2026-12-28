@@ -39,8 +39,8 @@ export function mergeLayers(meshes){
   const pick=fn=>parts.map((p,i)=>`float(partId==${i})*${fn(p)}`).join('+')
   const float=n=>Number.isInteger(n)?n+'.':String(n)
   const color=({r,g,b})=>`vec3(${[r,g,b].map(float).join()})`
-  const own=maps.length?`${maps.map((_,i)=>`vec4 texel${i}=texture2D(partMaps[${i}],partUV);`).join('\n')}
-    vec4 texel=${pick(p=>`texel${maps.indexOf(p.material.map)}`)};`:'vec4 texel=vec4(1.);'
+  const own=maps.length?`vec2 partDx=dFdx(partUV),partDy=dFdy(partUV);vec4 texel=vec4(1.);
+    ${maps.map((_,m)=>`if(${parts.map((p,i)=>maps.indexOf(p.material.map)===m?`partId==${i}`:'').filter(Boolean).join('||')})texel=textureGrad(partMaps[${m}],partUV,partDx,partDy);`).join('else ')}`:'vec4 texel=vec4(1.);'
   const cut=`
     int partId=int(partIndex+.5);
     ${own}
