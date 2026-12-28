@@ -4,6 +4,7 @@ import {setupDesk} from './desk-live.js'
 import {setupEquibopDesk} from './equibop-desk.js'
 import {controllerLink} from './link.js'
 import {makeVideo} from './live-video.js'
+import {drawRate} from './pacing.js'
 const id=k=>document.getElementById(k)
 const cameraName=navigator.userAgent.includes('Windows')?'RoomCast Camera':'OBS Virtual Camera'
 const canvas=id('render'), options=[...document.querySelectorAll('[data-view]')]
@@ -204,24 +205,26 @@ function maxFPS(){
   const size=id('quality').value
   return size==='1920'?60:size==='3840'?24:30
 }
-let next=0,fastUntil=0,preview=true
+let next=0,fastUntil=0,preview=true,timer,lost=false
 function tick(){
-  if(link?.closed)return
+  clearTimeout(timer)
+  if(link?.closed||lost)return
   // Keep the paired renderers in lockstep. During scene loads, do not
   // saturate the graphics queue while waiting for the previous draw.
   if(link&&!link.canDraw(tick))return
   const now=performance.now()
   if(pop?.closed)window.detachCall(pop)
-  const tracking=active()||stage.input.desk
-  const fps=tracking||now<fastUntil?maxFPS():Math.min(maxFPS(),30)
-  const step=(!link&&document.hidden&&!pop&&!video.on&&!tracking&&!stage.input.screens.some(Boolean))?200:1000/fps
+  const fps=drawRate({maxFPS:maxFPS(),busy:active()||stage.input.desk||now<fastUntil,linked:link,
+    hidden:document.hidden,focused:document.hasFocus(),call:pop,video:video.on})
+  if(!fps){timer=setTimeout(tick,200);return}
+  const step=1000/fps
   if(now>=next-1||next-now>step){
     if(!preview)tracker.poll(now)
     stage.draw(now,preview)
     video.frame(now)
     next=next>now-step*.65&&next<=now+1?next+step:now+step
   }
-  setTimeout(tick,Math.max(1,next-performance.now()-.6))
+  timer=setTimeout(tick,Math.max(1,next-performance.now()-.6))
 }
 const viewSettings=['smoothing','turn','tilt','comfort']
 const saved=['hands','quality','amount','demo','darkRoom',...viewSettings]
@@ -327,10 +330,11 @@ async function boot(){
   applySettings()
   bind()
   tick()
+  if(!link)document.addEventListener('visibilitychange',tick)
   if(link)await window.roomCastReady
   id('wait').hidden=true
   document.body.dataset.ready='true'
-  if(!link)canvas.addEventListener('webglcontextlost',()=>{video.stop();tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
+  if(!link)canvas.addEventListener('webglcontextlost',()=>{lost=true;video.stop();tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
 }
 boot().catch(error=>{
   if(link)return link.close()

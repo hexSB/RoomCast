@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {createAvatar} from './avatar.js'
+import {mergeLayers} from './layers.js'
 
 const V=(...args)=>new T.Vector3(...args)
 const Q=()=>new T.Quaternion()
@@ -74,26 +75,7 @@ function makeArm(bones,side,s){
   return {o,fingers,joints,articulate,bind}
 }
 
-// The packed face and hair each share one vertex set across materials.
-// Three caches morph textures per geometry. Keep material order and separate
-// transparent layers from opaque shadow casters while sharing those buffers.
-function groupLayers(layers){
-  if(layers.length<2)return
-  const first=layers[0],geometry=first.geometry
-  const indices=new Uint16Array(layers.reduce((n,m)=>n+m.geometry.index.count,0))
-  let offset=0
-  first.material=layers.map((mesh,i)=>{
-    const {index}=mesh.geometry
-    indices.set(index.array,offset)
-    geometry.addGroup(offset,index.count,i)
-    offset+=index.count
-    if(mesh!==first)mesh.removeFromParent()
-    return mesh.material
-  })
-  geometry.setIndex(new T.BufferAttribute(indices,1))
-}
-
-export async function loadSakurada(releaseImages=false){
+export async function loadSakurada(){
   const {scene:root,parser}=await new GLTFLoader().loadAsync('sakurada.glb')
   const json=parser.json
   const bones=Object.fromEntries(json.extras.humanBones.map(({bone,node})=>
@@ -105,12 +87,12 @@ export async function loadSakurada(releaseImages=false){
     bones[side+'LowerLeg'].rotation.x=-1.44
   }
   let highlight,dayGlint
-  const faces=[],views=[],materials=[],layers=new Map()
+  const materials=[],meshes=[]
   root.traverse(mesh=>{
     if(!mesh.isSkinnedMesh)return
     mesh.frustumCulled=false
     const mat=mesh.material
-    if(releaseImages&&mat.map?.image instanceof ImageBitmap)
+    if(mat.map?.image instanceof ImageBitmap)
       mat.map.onUpdate=texture=>texture.image.close()
     const head=mesh.morphTargetInfluences || mat.name.includes('HAIR')
     mesh.castShadow=!mat.transparent
@@ -126,23 +108,18 @@ export async function loadSakurada(releaseImages=false){
       dayGlint=highlight.emissive.clone()
     }
     materials.push(mesh.material)
-    if(head){
-      if(!layers.has(mesh.parent))layers.set(mesh.parent,[[],[]])
-      layers.get(mesh.parent)[Number(mat.transparent)].push(mesh)
-    }else{
-      const full=mesh.geometry.index,arms=armIndex(mesh)
-      views.push(name=>{
-        mesh.visible=name!=='head'||arms.count>0
-        mesh.geometry.setIndex(name==='head'?arms:full)
-      })
-    }
+    meshes.push(mesh)
   })
-  for(const passes of layers.values())for(const pass of passes){
-    if(!pass.length)continue
-    groupLayers(pass)
-    const mesh=pass[0]
-    if(mesh.morphTargetInfluences)faces.push(mesh.morphTargetInfluences)
-    views.push(name=>{mesh.visible=name!=='head'&&name!=='keys'})
+  // The opaque body draw holds the clothes first, then the hair.
+  const clothes=meshes.reduce((n,m)=>n+(m.receiveShadow?m.geometry.index.count:0),0)
+  const merge=(face,clear)=>mergeLayers(meshes.filter(m=>!!m.morphTargetInfluences===face&&m.material.transparent===clear))
+  const face1=merge(true,true),face2=merge(true,false),fringe=merge(false,true),outfit=merge(false,false)
+  const faces=[face1,face2].map(m=>m.morphTargetInfluences)
+  const {geometry}=outfit,full=geometry.index,sleeves=armIndex(outfit)
+  function show(name){
+    face1.visible=face2.visible=fringe.visible=name!=='head'&&name!=='keys'
+    geometry.setIndex(name==='head'?sleeves:full)
+    geometry.setDrawRange(0,name==='keys'?clothes:Infinity)
   }
   function body(pivot,chest,neck){
     bones.hips.position.y=(pivot.position.y+.012)/scale
@@ -174,5 +151,5 @@ export async function loadSakurada(releaseImages=false){
       highlight.emissiveIntensity=1
     }else highlight.emissive.copy(dayGlint)
   }
-  return {...avatar,lighting,view:name=>views.forEach(set=>set(name))}
+  return {...avatar,lighting,view:show}
 }
