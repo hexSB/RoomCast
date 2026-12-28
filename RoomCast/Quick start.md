@@ -6,7 +6,7 @@ Pick one of three setups. To build them yourself, see the [build instructions](.
 | --- | --- | --- | --- |
 | **1. Equibop plugin** | Equibop on Mac | The custom Equibop build and RoomCast.app | A screen share, with optional system audio |
 | **2. Mac app** | Normal Discord and other video apps | RoomCast.app, Google Chrome, Homebrew Node.js and OBS installed. OBS never needs to be open | Your camera |
-| **3. Windows app** | Normal Discord and other video apps | RoomCast-Setup.exe only | Your camera |
+| **3. Windows app** | Normal Discord and other video apps | [RoomCast-Setup.exe](https://github.com/hexSB/RoomCast/releases/latest/download/RoomCast-Setup.exe) only | Your camera |
 
 Steps: [Equibop plugin](#in-equibop), [Mac app](#use-roomcast-as-your-camera-in-discord) or [Windows app](#on-windows).
 
@@ -38,7 +38,7 @@ An ordinary **Screens & windows** share can expose everything in its source. If 
 
 ## Custom rooms
 
-1. Open **Settings → Import a room → Import…** and choose a `.glb` made for RoomCast. Its seat and monitors are placed automatically. A room can have one to 16 screens. RoomCast explains what is wrong if the file does not follow the standard.
+1. Drag a `.glb` made for RoomCast onto the RoomCast window, or choose it with **Settings → Import a room → Import…**. Its seat and monitors are placed automatically. A room can have one to 16 screens. RoomCast explains what is wrong if the file does not follow the standard.
 2. The room opens by itself next time, in the standalone studio and in Equibop. Switch rooms or return to **Bedroom** with the room menu at the top of the window. In Equibop, a new choice applies the next time you open RoomCast.
 3. To share a room, send its `.glb`. The other person imports it the same way. Importing a file with the same name replaces the earlier version.
 

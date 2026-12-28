@@ -8,13 +8,13 @@ RoomCast shares a 3D room with a tracked avatar and live displays in Discord.
 | --- | --- | --- | --- |
 | **1. Equibop plugin** | Equibop on Mac | The custom Equibop build and RoomCast.app | A screen share, with optional system audio |
 | **2. Mac app** | Normal Discord and other video apps | RoomCast.app, Google Chrome, Homebrew Node.js and OBS installed. OBS never needs to be open | Your camera |
-| **3. Windows app** | Normal Discord and other video apps | RoomCast-Setup.exe only | Your camera |
+| **3. Windows app** | Normal Discord and other video apps | [RoomCast-Setup.exe](https://github.com/hexSB/RoomCast/releases/latest/download/RoomCast-Setup.exe) only | Your camera |
 
 Follow the matching steps for the [Equibop plugin](RoomCast/Quick%20start.md#in-equibop), [Mac app](RoomCast/Quick%20start.md#use-roomcast-as-your-camera-in-discord) or [Windows app](RoomCast/Quick%20start.md#on-windows). The Mac app sends through OBS's camera because macOS only loads cameras signed with a paid Apple account. Windows includes its own **RoomCast Camera**.
 
 ## Use your own room
 
-Choose **Settings → Import a room** and pick a `.glb` made for RoomCast. The monitors, from one to 16, are already mapped in the file and RoomCast remembers the room. Send the same file to anyone who wants to use it. The [roomcast-room skill](.claude/skills/roomcast-room/SKILL.md) holds the standard and lets Claude Code build a room from an image. See [custom rooms](RoomCast/Quick%20start.md#custom-rooms).
+Drag a `.glb` made for RoomCast onto the window, or pick it with **Settings → Import a room**. The monitors, from one to 16, are already mapped in the file and RoomCast remembers the room. Send the same file to anyone who wants to use it. The [roomcast-room skill](.claude/skills/roomcast-room/SKILL.md) holds the standard and lets Claude Code build a room from an image. See [custom rooms](RoomCast/Quick%20start.md#custom-rooms).
 
 **Source only.** Packaging the app requires an existing RoomCast export with the baked scene and tracking files. Those assets are excluded from this repository.
 
