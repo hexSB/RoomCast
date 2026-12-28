@@ -16,6 +16,7 @@ export function createTracker({ onPose, onStatus, onNoGPU }) {
   let session = null;
   let hands = true;
   let gpu = false;
+  let swapping = false; // The last result of the old tracker can still arrive.
   let told = false;
 
   function release(s) {
@@ -138,6 +139,7 @@ export function createTracker({ onPose, onStatus, onNoGPU }) {
     s.mapper = createPoseMapper();
     s.receive = ({ data }) => {
       if (data?.type === 'track-error') fail(s, new Error(data.message));
+      if (data?.type === 'track-ready') swapping = false;
       if (data?.type === 'track-ready' && !s.ready) {
         s.ready = true;
         begin(s);
@@ -145,7 +147,7 @@ export function createTracker({ onPose, onStatus, onNoGPU }) {
       // A stopped session can still have one result on its way.
       if (data?.type === 'track-result' && data.now === s.now) {
         s.done();
-        if (gpu && !data.gpu && !told) {
+        if (gpu && !data.gpu && !told && !swapping) {
           told = true;
           onNoGPU();
         }
@@ -284,7 +286,8 @@ export function createTracker({ onPose, onStatus, onNoGPU }) {
     setGPU(enabled) {
       gpu = !!enabled;
       told = false;
-      if (session?.mapper) webview.postMessage({ type: 'track-start', hands, gpu });
+      swapping = !!session?.mapper;
+      if (swapping) webview.postMessage({ type: 'track-start', hands, gpu });
     },
     listDevices,
   };

@@ -1,5 +1,5 @@
 // Measures CPU, memory and GPU of every RoomCast process on Windows. Setup is the same as test.mjs.
-// node benchmark.mjs <app folder> <clip folder from webcam.mjs> [seconds]. Windows stay hidden.
+// node benchmark.mjs <app folder> <clip folder from webcam.mjs> [seconds] [gpu]. Windows stay hidden. gpu tracks on the graphics card.
 // Also measures versions before WebView2, which have node.exe. Run it on the desktop: ssh draws without the GPU.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -9,7 +9,7 @@ import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {chromium} from 'playwright-core'
 import {launch} from './launch.mjs'
-const [app,clips,time='15']=process.argv.slice(2),seconds=Number(time)
+const [app,clips,time='15',gpu]=process.argv.slice(2),seconds=Number(time)
 const round=v=>Math.round(v*10)/10
 const flags=['--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-background-timer-throttling']
 const script=`$ErrorActionPreference='SilentlyContinue'
@@ -65,11 +65,12 @@ async function run(clip,scenarios){
     const p=studio.page,errors=[]
     p.on('pageerror',e=>errors.push(e.message))
     await p.addInitScript(()=>{
-      const stats=window.stats={draws:0,frames:0,poses:0,hands:0}
+      const stats=window.stats={draws:0,frames:0,poses:0,hands:0,onGpu:0}
       const raf=WebGL2RenderingContext.prototype
       for(const key of ['drawElements','drawArrays']){const old=raf[key];raf[key]=function(...a){stats.draws++;return old.apply(this,a)}}
       const clear=raf.clear;raf.clear=function(...a){if(!this.getParameter(this.FRAMEBUFFER_BINDING))stats.frames++;return clear.apply(this,a)}
       window.chrome?.webview?.addEventListener('message',({data})=>{
+        if(data.gpu)stats.onGpu++
         if(data.type==='track-result'&&data.face.faceLandmarks.length){stats.poses++;if(data.hands?.landmarks.length===2)stats.hands++}
       })
       const post=Worker.prototype.postMessage,seen=new WeakSet()
@@ -94,6 +95,7 @@ async function run(clip,scenarios){
       console.error(name,JSON.stringify(r))
     }
     if(scenarios.includes('idle'))await measure('idle')
+    if(gpu)await p.evaluate(()=>document.getElementById('gpu').click())
     await p.click('#video')
     await p.waitForFunction(()=>document.querySelector('#video span').textContent==='Stop video',null,{timeout:20000})
     await p.waitForSelector('#status[data-state=tracking]',{timeout:20000})

@@ -87,14 +87,16 @@ assert.equal(frames().length-before,30)
 
 tracker.setGPU(true)
 assert.deepEqual({...sent.at(-1)},{type:'track-start',hands:true,gpu:true},'the switch works while tracking')
+await frame(2433);await result(2433)
+assert.equal(refused,0,'the last result from before the switch does not count')
 await reply({type:'track-ready'})
-for(const at of [2433,2467]){await frame(at);await result(at,.3)}
+for(const at of [2467,2500]){await frame(at);await result(at,.3)}
 assert.ok(Math.abs(poses.at(-1).yaw)<1e-6,'switching keeps the center')
 assert.equal(refused,1,'say once that the processor took over')
 
 tracker.setHands(false)
 assert.deepEqual({...sent.at(-1)},{type:'track-hands',hands:false})
-await frame(2500)
+await frame(2533)
 tracker.stop()
 await settle()
 assert.equal(sent.at(-1).type,'track-stop')

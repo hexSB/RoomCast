@@ -130,6 +130,13 @@ try{
     await p.waitForSelector('#status[data-state=tracking]',{timeout:20000});await hands(2)
   }
   console.log('hands toggle, recenter, camera stop and restart')
+  for(const gpu of [true,false]){
+    const t=Date.now()
+    await p.evaluate(()=>{results.length=0;document.getElementById('gpu').click()})
+    await p.waitForFunction(gpu=>results.at(-1)?.gpu===gpu,gpu,{timeout:20000});await hands(2)
+    assert(!(await p.textContent('#hint')).includes('cannot run'))
+    console.log('tracks on the',gpu?'graphics card':'processor','after',Date.now()-t,'ms')
+  }
 
   // Nobody watching: no pictures. Someone returns: pictures at once.
   await unwatch();await v.waitForTimeout(600)

@@ -1,4 +1,5 @@
 #include "tracker.h"
+#include "tracker-gpu.h"
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
@@ -13,13 +14,6 @@
 struct BaseOptions { const char *data; unsigned size; const char *path; int delegate; };
 struct FaceOptions { BaseOptions base; int mode,count; float detection,presence,tracking; bool blendshapes,matrixes; void *callback; };
 struct HandOptions { BaseOptions base; int mode,count; float detection,presence,tracking; void *callback; };
-struct Point { float x,y,z; bool hasVisibility; float visibility; bool hasPresence; float presence; const char *name; };
-struct Points { const Point *at; uint32_t count; };
-struct Category { int index; float score; const char *name,*display; };
-struct Categories { const Category *at; uint32_t count; };
-struct Matrix { uint32_t rows,cols; const float *at; };
-struct FaceResult { const Points *faces; uint32_t count; const Categories *shapes; uint32_t shapeCount; const Matrix *matrixes; uint32_t matrixCount; };
-struct HandResult { const Categories *sides; uint32_t sideCount; const Points *hands; uint32_t count; const Points *worlds; uint32_t worldCount; };
 
 static HMODULE library;
 static int (*imageCreate)(int,int,int,const uint8_t *,int,void **,char **);
@@ -37,6 +31,7 @@ static const int Srgba=2,Video=2;
 static void *face,*hand;
 static std::wstring models;
 static double lastCheck,activeUntil,inferenceMs;
+static bool onGpu;
 
 static bool load(const std::wstring &path) {
     if (library) return true;
@@ -75,26 +70,33 @@ static std::vector<char> read(const std::wstring &path) {
     return data;
 }
 
-bool trackerOpen(const std::wstring &folder,bool,std::string &error) {
+static bool openFace() {
+    std::vector<char> model=read(models+L"face_landmarker.task");
+    FaceOptions options{{model.data(),unsigned(model.size()),nullptr,0},Video,1,.5f,.5f,.5f,true,true,nullptr};
+    if (!model.empty() && load(models+L"libmediapipe.dll") && !faceCreate(&options,&face,nullptr)) return true;
+    face=nullptr;
+    return false;
+}
+
+bool trackerOpen(const std::wstring &folder,bool gpu,std::string &error) {
     trackerClose();
     models=folder+L"\\";
     lastCheck=-INFINITY;
     activeUntil=0;
     inferenceMs=16;
-    std::vector<char> model=read(models+L"face_landmarker.task");
-    FaceOptions options{{model.data(),unsigned(model.size()),nullptr,0},Video,1,.5f,.5f,.5f,true,true,nullptr};
-    if (model.empty() || !load(models+L"libmediapipe.dll") || faceCreate(&options,&face,nullptr)) {
-        face=nullptr;
-        error="Local face tracking could not start. Reinstall RoomCast.";
-        return false;
-    }
-    return true;
+    onGpu=gpu && gpuOpen(models);
+    if (gpu && !onGpu) gpuClose();
+    if (onGpu || openFace()) return true;
+    error="Local face tracking could not start. Reinstall RoomCast.";
+    return false;
 }
 
 void trackerClose() {
     if (face) faceClose(face,nullptr);
     if (hand) handClose(hand,nullptr);
     face=hand=nullptr;
+    if (onGpu) gpuClose();
+    onGpu=false;
 }
 
 static bool openHands() {
@@ -149,13 +151,22 @@ std::string trackerRun(const uint8_t *rgba,int width,int height,int64_t ms,bool 
     static const char *Stopped="Local landmark tracking stopped. Restart the camera to retry.";
     using Clock=std::chrono::steady_clock;
     auto start=Clock::now();
-    if (!face) return failed(Stopped);
-    if (hands && !hand && !openHands()) return failed("Hand tracking could not start. Turn hands off and retry.");
-    void *image=nullptr;
-    if (imageCreate(Srgba,width,height,rgba,width*height*4,&image,nullptr)) return failed(Stopped);
-    std::string out="{\"type\":\"track-result\",\"now\":"+std::to_string(ms)+",\"width\":"+std::to_string(width)+",\"height\":"+std::to_string(height)+",\"gpu\":false";
+    // Same policy as tracker/worker.js.
+    double gap=ms>activeUntil?76:inferenceMs<=42?0:std::min(75.,inferenceMs*1.3);
+    bool check=hands && ms-lastCheck>=gap;
     FaceResult f{};
-    bool ok=!faceDetect(face,image,nullptr,ms,&f,nullptr);
+    HandResult h{};
+    if (onGpu && !gpuTrack(rgba,width,height,ms,check,f,h)) {
+        gpuClose();
+        onGpu=false;
+        openFace();
+    }
+    if (!onGpu && !face) return failed(Stopped);
+    if (!onGpu && hands && !hand && !openHands()) return failed("Hand tracking could not start. Turn hands off and retry.");
+    void *image=nullptr;
+    if (!onGpu && imageCreate(Srgba,width,height,rgba,width*height*4,&image,nullptr)) return failed(Stopped);
+    std::string out="{\"type\":\"track-result\",\"now\":"+std::to_string(ms)+",\"width\":"+std::to_string(width)+",\"height\":"+std::to_string(height)+",\"gpu\":"+(onGpu?"true":"false");
+    bool ok=onGpu || !faceDetect(face,image,nullptr,ms,&f,nullptr);
     if (ok) {
         // The page only reads the four landmarks that anchor the hands.
         out+=",\"face\":{\"faceLandmarks\":[";
@@ -181,30 +192,26 @@ std::string trackerRun(const uint8_t *rgba,int width,int height,int64_t ms,bool 
             out+='}';
         });
         out+='}';
-        // Same policy as tracker/worker.js. No "hands" means this pass was skipped.
+        // No "hands" means this pass was skipped.
         if (!f.count || !hands) {
             out+=",\"hands\":null";
             lastCheck=-INFINITY;
-        } else {
-            double gap=ms>activeUntil?76:inferenceMs<=42?0:std::min(75.,inferenceMs*1.3);
-            if (ms-lastCheck>=gap) {
-                lastCheck=ms;
-                HandResult h{};
-                ok=!handDetect(hand,image,nullptr,ms,&h,nullptr);
-                if (ok) {
-                    out+=",\"hands\":{\"landmarks\":";points(out,h.hands,h.count);
-                    out+=",\"worldLandmarks\":";points(out,h.worlds,h.worldCount);
-                    out+=",\"handedness\":";list(out,h.sides,h.sideCount,[&](const Categories &c){ categories(out,c); });
-                    out+='}';
-                    if (h.count) activeUntil=ms+300;
-                    handFree(&h);
-                }
-                double took=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
-                inferenceMs+=(std::min(80.,took)-inferenceMs)*.18;
+        } else if (check) {
+            lastCheck=ms;
+            ok=onGpu || !handDetect(hand,image,nullptr,ms,&h,nullptr);
+            if (ok) {
+                out+=",\"hands\":{\"landmarks\":";points(out,h.hands,h.count);
+                out+=",\"worldLandmarks\":";points(out,h.worlds,h.worldCount);
+                out+=",\"handedness\":";list(out,h.sides,h.sideCount,[&](const Categories &c){ categories(out,c); });
+                out+='}';
+                if (h.count) activeUntil=ms+300;
+                if (!onGpu) handFree(&h);
             }
+            double took=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+            inferenceMs+=(std::min(80.,took)-inferenceMs)*.18;
         }
-        faceFree(&f);
+        if (!onGpu) faceFree(&f);
     }
-    imageFree(image);
+    if (image) imageFree(image);
     return ok?out+'}':failed(Stopped);
 }

@@ -1,15 +1,19 @@
 // Compares tracker-test.exe with the browser's WASM tracker on the same 640x480 RGBA frames.
-// node tracker-test.mjs <Source/tracker folder> <frames.rgba> <native.jsonl>. Setup is the same as test.mjs.
+// node tracker-test.mjs <Source/tracker folder> <frames.rgba> <native.jsonl> [graphics card's.jsonl]. Setup is the same as test.mjs.
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import {once} from 'node:events'
 import {runInNewContext} from 'node:vm'
 import {chromium} from 'playwright-core'
-const [folder,clip,file]=process.argv.slice(2),size=640*480*4
+const [folder,clip,file,gpuFile]=process.argv.slice(2),size=640*480*4
 const data=fs.openSync(clip,'r'),count=fs.fstatSync(data).size/size
-const native=fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line))
-if(native.length!==count||native.some(r=>r.type!=='track-result'))throw Error('The native run failed')
+const load=(file,gpu)=>{
+  const all=fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line))
+  if(all.length!==count||all.some(r=>r.type!=='track-result'||r.gpu!==gpu))throw Error('The run failed: '+file)
+  return all
+}
+const native=load(file,false),gpu=gpuFile&&load(gpuFile,true)
 const server=http.createServer((request,response)=>{
   const url=request.url,mime={'.js':'text/javascript','.wasm':'application/wasm'}
   response.setHeader('Content-Type',mime[path.extname(url)]??(url==='/'?'text/html':'application/octet-stream'))
@@ -98,7 +102,8 @@ function compare(a,b,from=0){
 }
 try{
   const first=await wasm(),second=await wasm(),later=await wasm(1)
-  const tables=[compare(native,first.all),compare(second.all,first.all),compare(later.all,first.all,1)]
+  const tables={'native vs WASM':compare(native,first.all),...gpu&&{'GPU vs WASM':compare(gpu,first.all),'GPU vs native':compare(gpu,native)},
+    'WASM vs itself':compare(second.all,first.all),'WASM started a frame later':compare(later.all,first.all,1)}
   console.log(path.basename(clip),count,'frames,',native.filter(r=>r.hands?.landmarks.length).length,'with hands. WASM',first.ms.toFixed(1),'ms per frame. Mean / worst difference:')
-  console.table(Object.fromEntries(Object.keys(tables[0]).map(k=>[k,{'native vs WASM':tables[0][k],'WASM vs itself':tables[1][k],'WASM started a frame later':tables[2][k]}])))
+  console.table(Object.fromEntries(Object.keys(tables['native vs WASM']).map(k=>[k,Object.fromEntries(Object.entries(tables).map(([name,t])=>[name,t[k]]))])))
 }finally{await browser.close();server.close()}

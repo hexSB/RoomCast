@@ -41,11 +41,18 @@ $compile -shared -static -s "$out/objects/"*.o camera.def \
 wheel=mediapipe-0.10.32-py3-none-win_amd64.whl
 fetch "https://files.pythonhosted.org/packages/fe/63/c9172142521fc334fa891be9ef6259a3790502041b395127d63755cb3f0b/$wheel" \
   438d98977a4e1b0f88070ad16537a328912f847ce9debf236da047b0b483cbfd $wheel
-$compile -Wall -Wextra -Wno-cast-function-type -c tracker.cpp -o "$out/tracker.o"
+# DirectML itself is part of Windows. Only the header is needed to build (MIT).
+directml=1.4.0
+fetch "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/$directml/microsoft.ai.directml.$directml.nupkg" \
+  b5072517833c8dad9ce35feced3379f9edb1ae2717239411866001f8b455c5fa "directml-$directml.zip"
+[[ -d "$cache/directml-$directml" ]] || unzip -q "$cache/directml-$directml.zip" include/DirectML.h -d "$cache/directml-$directml"
+for file in tracker{,-gpu,-net}; do
+  $compile -Wall -Wextra -Wno-cast-function-type -isystem "$cache/directml-$directml/include" -c $file.cpp -o "$out/$file.o"
+done
 
 python3 icon.py "$root/RoomCast/RoomCast.app/Contents/Resources/RoomCast.icns" "$out/files/RoomCast.ico"
 echo '1 ICON "RoomCast.ico"' | x86_64-w64-mingw32-windres -I "$out/files" -o "$out/icon.o"
-$compile -O3 -Wall -Wextra -Wno-cast-function-type -municode -mwindows -static -s RoomCast.cpp "$out/tracker.o" "$out/icon.o" \
+$compile -O3 -Wall -Wextra -Wno-cast-function-type -municode -mwindows -static -s RoomCast.cpp "$out/"{tracker,tracker-gpu,tracker-net,icon}.o \
   -isystem "$sdk/build/native/include" "$sdk/build/native/x64/WebView2Loader.dll" \
   -lole32 -luuid -ldwmapi -lshlwapi -lgdi32 -o "$out/files/RoomCast.exe"
 

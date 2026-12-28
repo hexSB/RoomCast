@@ -1,5 +1,5 @@
 // Feeds raw RGBA frames to the tracker. tracker-test.mjs compares the output with the browser's.
-// x86_64-w64-mingw32-g++ -std=c++17 -O2 -DUNICODE -municode -static tracker-test.cpp tracker.cpp -lpsapi -lwinmm -o tracker-test.exe
+// x86_64-w64-mingw32-g++ -std=c++17 -O2 -DUNICODE -municode -isystem <DirectML include folder> -static tracker-test.cpp tracker{,-gpu,-net}.cpp -lpsapi -lwinmm -o tracker-test.exe
 // tracker-test.exe <folder> <frames.rgba> <width> <height> <out.jsonl> <fps, 0 for flat out> [loops] [gpu]
 #include "tracker.h"
 #include <windows.h>
