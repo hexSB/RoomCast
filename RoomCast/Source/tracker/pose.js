@@ -204,3 +204,5 @@ function createPoseMapper() {
   }
   return { measure, reset, clearHands };
 }
+// Worker and page share this file, so it cannot be a module.
+globalThis.createPoseMapper = createPoseMapper;
