@@ -15,6 +15,13 @@ See the [build instructions](../../README.md) for preparing the local assets and
 - Screenshots and the demonstration use the rendered output only. The packaged app never records frames.
 
 
+## Rooms
+
+The bedroom is a set of baked plates over a depth mesh. An imported room is one GLB drawn live for every view. rooms.js reads the seat, screens and cameras by name and refuses files that break the [standard](../../.claude/skills/roomcast-room/SKILL.md). room-service.cjs stores the files, the chosen room and the display names used in Equibop. Set `ROOMCAST_DATA` to use another folder. The tests always do.
+
+- Run node check-room.mjs room.glb [folder] after packaging to import a room and photograph all eight views with a numbered card on each monitor.
+- Run node room-test.mjs after packaging for refusals, screen placement, request checks, reopening, the paired Equibop pages and the fallback for a damaged file.
+
 ## Camera output
 
 **Start video** draws the room to a 1080p canvas, encodes it as H.264 in Chrome (live-video.js) and posts each frame to server.cjs. The native `--camera` process (camera.m) decodes it and writes to the sink stream of OBS's signed camera extension, so OBS does not need to run. A camera with RoomCast's own name would need a paid Apple Developer account to sign the extension.

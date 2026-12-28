@@ -1,5 +1,6 @@
 'use strict'
-// Loopback only. No write endpoints, telemetry, accounts, or recording.
+// Loopback only. No telemetry, accounts, or recording. The only files written are
+// imported rooms and the saved choices in room-service.cjs.
 const {createServer}=require('node:http')
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const {spawn}=require('node:child_process')
@@ -15,6 +16,9 @@ const ticket=room?require('node:crypto').randomUUID():null
 // displays, and a control page cannot upload pictures to the monitor route.
 const keys=room?{control:require('node:crypto').randomUUID(),clean:require('node:crypto').randomUUID()}:null
 const monitors=room?require('./monitor-service.cjs').createMonitorService(native):null
+const rooms=require('./room-service.cjs').createRoomService()
+// Both pages of one Equibop session must draw the same room.
+const sessionRoom=room?rooms.read().room:null
 const service=room||process.argv.includes('--serve')
 let host,child,shutdown,connected=0
 function activity(res){
@@ -91,6 +95,12 @@ const server=createServer((req,res)=>{
     spawn('/usr/bin/open',[fs.existsSync('/Applications/OBS.app')?obsPages.settings:obsPages.download],{stdio:'ignore'}).on('error',()=>{})
     return reject(204)
   }
+  if(raw.startsWith('/rooms/')){
+    if(req.method!=='POST'||req.headers.origin!=='http://'+host||
+        req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='rooms'||
+        room&&req.headers['x-roomcast-monitor']!==keys.control)return reject(403)
+    return rooms.handle(req,res)
+  }
   if(!['GET','HEAD'].includes(req.method))return reject(403)
   if(service&&raw==='/presence'){res.writeHead(204);return res.end()}
   if(raw==='/presence'){
@@ -104,7 +114,9 @@ const server=createServer((req,res)=>{
   }
   const file=raw==='/'||raw==='/control'?'index.html':raw==='/clean'?'clean.html':raw.slice(1)
   if(!/^[a-zA-Z0-9_./-]+$/.test(file)||file.includes('..')||file.startsWith('/'))return reject(400)
-  const src=path.join(studio,file)
+  const chosen=raw==='/room.glb'?sessionRoom??rooms.read().room:null
+  if(chosen==='')return reject(204)
+  const src=chosen?rooms.file(chosen):path.join(studio,file)
   const type=types[path.extname(src)]
   const stat=fs.statSync(src,{throwIfNoEntry:false})
   if(!type||!stat?.isFile())return reject(404)

@@ -1,7 +1,8 @@
 // Local two-page benchmark. No physical devices, external sites or production hooks.
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
-import {statSync,readFileSync} from 'node:fs'
+import {statSync,readFileSync,mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
@@ -12,7 +13,7 @@ const server=displays?spawn(process.execPath,['monitor-tests/server.cjs','--equi
   stdio:['pipe','pipe','inherit'],env:{...process.env,TEST_RC_RESOURCES:path.join(app,'Resources'),
     TEST_RC_FIXTURES:path.resolve('../Equibop/Checks/Displays'),TEST_RC_OWNER:'1',TEST_RC_PID:'1',
     ROOMCAST_EQUIBOP_WINDOW:'1',ROOMCAST_EQUIBOP_PID:'1',TEST_RC_FULL_RATE:'1'}
-}):spawn(path.join(app,'MacOS/RoomCast'),['--equibop'],{stdio:['pipe','pipe','inherit']})
+}):spawn(path.join(app,'MacOS/RoomCast'),['--equibop'],{stdio:['pipe','pipe','inherit'],env:{...process.env,ROOMCAST_DATA:mkdtempSync(path.join(tmpdir(),'roomcast-data-'))}})
 let browser
 try{
   const [line]=await once(server.stdout,'data')

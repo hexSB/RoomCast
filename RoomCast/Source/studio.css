@@ -69,6 +69,7 @@ input[type=range]{width:162px}
 #povOptions input[type=checkbox]{flex-shrink:0}
 #povOptions label[for=comfort]{padding:9px 0}
 #povOptions p{margin:0;line-height:1.45}
+#importRoom{color:var(--jade);flex-shrink:0}
 #resetView{color:var(--jade);font-size:12px;font-weight:500;height:28px;margin-right:-8px;padding:0 8px}
 #hold{position:absolute;top:14px;left:14px;gap:6px;font-size:12px;letter-spacing:0;height:33px;padding:0 9px;background:#14171deb;color:white;border:1px solid #ffffff26;box-shadow:0 2px 9px #0002}
 #hold:hover{background:#2d323a}

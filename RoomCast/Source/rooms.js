@@ -1,0 +1,148 @@
+// The room standard. A shared room is one GLB with a seat and two screens
+// marked by object name. See .claude/skills/roomcast-room/SKILL.md.
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {monitorKey} from './monitor-stream.js'
+
+const V=(...p)=>new T.Vector3(...p)
+export class RoomError extends Error{}
+const reject=text=>{throw new RoomError(text)}
+
+export async function roomRequest(action,params={},body){
+  const r=await fetch('/rooms/'+action+'?'+new URLSearchParams(params),{method:'POST',body,cache:'no-store',
+    headers:{'X-RoomCast':'rooms',...(monitorKey?{'X-RoomCast-Monitor':monitorKey}:{})}})
+  if(!r.ok)throw Error('Room request failed ('+r.status+')')
+  return r
+}
+
+// Works from the drawn triangles, so any object rotation or scale is fine.
+function screen(node,name){
+  const corners=[],normal=V(),center=V()
+  let area=0
+  node.traverse(o=>{
+    if(!o.isMesh)return
+    const {index,attributes:{position}}=o.geometry
+    const at=i=>V().fromBufferAttribute(position,index?index.getX(i):i).applyMatrix4(o.matrixWorld)
+    for(let i=0;i<(index??position).count;i+=3){
+      const [a,b,c]=[at(i),at(i+1),at(i+2)]
+      const face=b.clone().sub(a).cross(c.clone().sub(a))
+      if(o.matrixWorld.determinant()<0)face.negate()
+      area+=face.length();normal.add(face)
+      corners.push(a,b,c)
+    }
+  })
+  if(!area||normal.length()<area*.999)reject(name+' must be one flat plane, not a box or a curved surface.')
+  normal.normalize()
+  if(Math.abs(normal.y)>.9)reject(name+' is lying flat. It must stand up like a monitor.')
+  const right=V(0,1,0).cross(normal).normalize(),up=normal.clone().cross(right)
+  const [w,h]=[right,up].map(axis=>{
+    const along=corners.map(p=>p.dot(axis)),low=Math.min(...along),high=Math.max(...along)
+    center.addScaledVector(axis,(low+high)/2)
+    return high-low
+  })
+  center.addScaledVector(normal,corners[0].dot(normal))
+  if(Math.min(w,h)<.08||Math.max(w,h)>3)reject(name+' is '+w.toFixed(2)+' × '+h.toFixed(2)+' m. Build the room in metres.')
+  if(normal.dot(V(0,1.2,0).sub(center))<=0)reject(name+' faces away from the seat. Flip its normal.')
+  const group=new T.Group()
+  group.position.copy(center)
+  group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right,up,normal))
+  return {group,w,h}
+}
+
+export async function readRoom(data){
+  const {scene}=await new GLTFLoader().parseAsync(data,'')
+  // The loader renames duplicates. userData keeps the name from the file.
+  const named={}
+  scene.traverse(o=>{if(o.userData.name)named[o.userData.name]??=o})
+  const missing=['RoomCast_Seat','RoomCast_Screen_1','RoomCast_Screen_2'].filter(n=>!named[n])
+  if(missing.length)reject('This room has no '+missing.join(', ')+'. Mark the seat and both screens, then export it again.')
+  // Move the room so its seat lands under the avatar, facing the desk.
+  scene.updateMatrixWorld(true)
+  const seat=V().setFromMatrixPosition(named.RoomCast_Seat.matrixWorld)
+  const ahead=V(0,0,-1).applyQuaternion(named.RoomCast_Seat.getWorldQuaternion(new T.Quaternion()))
+  const turn=new T.Group(),root=new T.Group()
+  scene.position.sub(seat)
+  turn.rotation.y=-Math.atan2(-ahead.x,-ahead.z)
+  turn.add(scene);root.add(turn)
+  root.updateMatrixWorld(true)
+  const screens=[1,2].map(i=>screen(named['RoomCast_Screen_'+i],'RoomCast_Screen_'+i))
+  const cameras={},lights=[],wallpaper=new Set(),materials=new Map()
+  for(const [name,node] of Object.entries(named)){
+    const view=/^RoomCast_Camera_([a-z]+)$/.exec(name)?.[1]
+    if(view)node.traverse(o=>{
+      if(!o.isPerspectiveCamera)return
+      const camera=cameras[view]=new T.PerspectiveCamera(o.fov,16/9,.025,60)
+      o.matrixWorld.decompose(camera.position,camera.quaternion,V())
+    })
+  }
+  for(const i of [1,2])named['RoomCast_Screen_'+i].traverse(o=>{if(o.isMesh)wallpaper.add(o.material)})
+  root.traverse(o=>{
+    if(o.isLight)lights.push(o)
+    if(!o.isMesh)return
+    o.receiveShadow=true
+    if(o.material.map)o.material.map.anisotropy=4
+    if(!wallpaper.has(o.material))materials.set(o.material,{color:o.material.color.clone(),glow:o.material.emissiveIntensity})
+  })
+  // RoomCast lights every room the same way. Lamps belong in the textures.
+  for(const light of lights)light.removeFromParent()
+  let night=false
+  function dark(on){
+    if(on===night)return
+    night=on
+    for(const [mat,{color,glow}] of materials){
+      if(mat.isMeshBasicMaterial){
+        mat.color.copy(color)
+        if(on)mat.color.multiply(new T.Color(.028,.043,.09))
+      }else mat.emissiveIntensity=on?glow*.03:glow
+    }
+  }
+  return {root,screens,cameras,dark}
+}
+
+// Null means the built-in bedroom.
+export async function loadRoom(){
+  const r=await fetch('room.glb')
+  if(r.status===204)return null
+  if(!r.ok)throw Error('Could not load the room')
+  return readRoom(await r.arrayBuffer())
+}
+
+export async function setupRooms({hint,paired}){
+  const select=document.getElementById('room'),file=document.getElementById('roomFile'),button=document.getElementById('importRoom')
+  let current=''
+  function changed(name){
+    current=select.value=name
+    if(paired)hint('Room saved. End this session and open RoomCast again to use it.',9000)
+    else location.reload()
+  }
+  function fail(e){
+    select.value=current
+    console.error(e)
+    hint(e instanceof RoomError?e.message:'This room could not be used. Export it as an uncompressed .glb under 256 MB.',12000)
+  }
+  select.onchange=()=>{
+    const name=select.value
+    roomRequest('use',{name}).then(()=>changed(name)).catch(fail)
+  }
+  button.onclick=()=>file.click()
+  file.onchange=async()=>{
+    const picked=file.files[0]
+    file.value=''
+    if(!picked)return
+    button.disabled=true
+    hint('Checking the room…',0)
+    try{
+      await readRoom(await picked.arrayBuffer())
+      const name=picked.name.replace(/\.glb$/i,'').replace(/[^A-Za-z0-9 _-]+/g,'-').replace(/^[^A-Za-z0-9]+/,'').slice(0,60)||'Room'
+      await roomRequest('import',{name},picked)
+      if(![...select.options].some(o=>o.value===name))select.add(new Option(name,name))
+      changed(name)
+    }catch(e){fail(e)}
+    button.disabled=false
+  }
+  try{
+    const saved=await (await roomRequest('list')).json()
+    for(const name of saved.rooms)select.add(new Option(name,name))
+    current=select.value=saved.room
+  }catch(e){console.error(e)}
+}

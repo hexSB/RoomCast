@@ -7,6 +7,7 @@ import {monitorLight,nightDesk,sampleRoomGLSL} from './monitor-light.js'
 import {createDeskMotion} from './arm-motion.js'
 import {createPerformance} from './performance.js'
 import {seat,lookFromDesk} from './head-view.js'
+import {loadRoom,RoomError} from './rooms.js'
 
 const ratio = 16/9, V = (x,y,z) => new T.Vector3(x,z,-y)
 const clamp = T.MathUtils.clamp
@@ -298,14 +299,24 @@ export async function makeRenderer(canvas,strict=true){
   const bounce=new T.DirectionalLight(0xb19cff,.66)
   bounce.position.set(.9,2.05,.9)
   scene.add(sky,key,key.target,screen,rim,bounce)
-  const [cams,depth,avatar,mouseModel,right]=await Promise.all([load('views.json').then(r=>r.json()),load('contact.bin').then(r=>r.arrayBuffer()),loadSakurada(strict),makeMouse(),staticMonitor(strict)])
-  scene.add(avatar.root)
-  scene.add(mouseModel,right)
-  const {group:contact,select}=occluder(depth);scene.add(contact)
-  const displays=[makeDisplay(scene,laptopPanel(),.34,.21),makeDisplay(scene,desktopPanel(-.065,.803,4),.584,.3285)]
-  const meters=[monitorLight(scene,displays[0].group,.56,0x395380),
-    monitorLight(scene,displays[1].group,1.62,0xa480a6)]
-  const blocker=contact.children[0],depthOnly=blocker.material
+  // A damaged room must never lock the user out. Fall back to the bedroom.
+  let custom=null,problem=''
+  try{custom=await loadRoom()}catch(e){
+    console.error(e)
+    problem=e instanceof RoomError?e.message:'Your room could not load, so the bedroom is shown. Import it again.'
+  }
+  const [cams,avatar,mouseModel,right,depth]=await Promise.all([load('views.json').then(r=>r.json()),loadSakurada(strict),makeMouse(),
+    ...(custom?[]:[staticMonitor(strict),load('contact.bin').then(r=>r.arrayBuffer())])])
+  scene.add(avatar.root,mouseModel,custom?custom.root:right)
+  // The bedroom is a set of baked pictures over this depth mesh. Imported rooms are real 3D.
+  const {group:contact,select}=custom?{}:occluder(depth)
+  if(contact)scene.add(contact)
+  const displays=custom?custom.screens.map(({group,w,h})=>makeDisplay(scene,group,w,h)):
+    [makeDisplay(scene,laptopPanel(),.34,.21),makeDisplay(scene,desktopPanel(-.065,.803,4),.584,.3285)]
+  const power=custom?custom.screens.map(({w,h})=>Math.min(4,8.4*w*h)):[.56,1.62]
+  const meters=[monitorLight(scene,displays[0].group,power[0],0x395380),
+    monitorLight(scene,displays[1].group,power[1],0xa480a6)]
+  const blocker=contact?.children[0],depthOnly=blocker?.material
   const shaded=nightDesk(meters)
   let camera, view='front', sequence=0, cutaway=null, pending=null
   const orbitBackground=new T.Color(0x0c1320)
@@ -315,21 +326,22 @@ export async function makeRenderer(canvas,strict=true){
     let next, texture
     const head=name==='head'
     if(name==='orbit'){
-      if(!cutaway){
+      if(!cutaway&&!custom){
         pending??=getCutaway().catch(e=>{pending=null;throw e})
         cutaway=await pending
         if(!cutaway.parent){cutaway.visible=false;scene.add(cutaway)}
       }
       next=new T.PerspectiveCamera(41,ratio,.02,52)
       next.position.set(-2.41,1.95,2.72)
+      if(custom?.cameras.orbit)next.position.copy(custom.cameras.orbit.position)
     }else{
       if(head){
         next=new T.PerspectiveCamera(seat.fov,ratio,.025,60)
         next.position.copy(V(...seat.pos))
         lookFromDesk(next,{yaw:0,pitch:0,roll:0})
-      }else next=cameraAt(cams[name])
+      }else next=custom?.cameras[name]??cameraAt(cams[name])
       texture=textures.get(name)
-      if(!texture){
+      if(!texture&&!custom){
         texture=await plate(name+'.webp',strict)
         texture.colorSpace=T.SRGBColorSpace
         if(head){
@@ -353,7 +365,7 @@ export async function makeRenderer(canvas,strict=true){
     camera=next;view=name
     canvas.dataset.orbit=String(name==='orbit')
     if(cutaway)cutaway.visible=orbit
-    contact.visible=!orbit
+    if(contact)contact.visible=!orbit
     surround.material.uniforms.roomMap.value=shaded.uniforms.roomMap.value=texture
     surround.material.uniforms.head.value=shaded.uniforms.head.value=head
     avatar.view(name)
@@ -367,7 +379,7 @@ export async function makeRenderer(canvas,strict=true){
     if(canvas.width===width)return
     renderer.setSize(width,width/ratio,false)
     renderer.shadowMap.enabled=width!==1280
-    contact.children[1].visible=width!==1280
+    if(contact)contact.children[1].visible=width!==1280
   }
   function render(pose,mouse,t,dt,screens,dark=false,preview=true) {
     if(strict && renderer.getContext().isContextLost())throw Error('Room context lost')
@@ -378,13 +390,14 @@ export async function makeRenderer(canvas,strict=true){
     // Keep texture withdrawal and light smoothing current while the private
     // window is minimized. The independent output still renders every pose.
     if(!preview)return
-    const orbit=view==='orbit',head=view==='head'
+    const orbit=view==='orbit'||!!custom,head=view==='head'
     if(!orbit)select(camera,head)
-    surround.visible=head||dark&&!orbit
+    surround.visible=!orbit&&(head||dark)
     surround.material.uniforms.dark.value=dark
     scene.background=orbit?orbitBackground:surround.visible?null:surround.material.uniforms.roomMap.value
-    blocker.material=dark?shaded:depthOnly
-    if(orbit)for(const child of cutaway.children){
+    if(blocker)blocker.material=dark?shaded:depthOnly
+    custom?.dark(dark)
+    if(orbit&&cutaway)for(const child of cutaway.children){
       if(child.isLight)child.visible=!dark
       if(child.material?.name==='Frosted amber'){
         const mat=child.material
@@ -412,7 +425,7 @@ export async function makeRenderer(canvas,strict=true){
     }
     render(frame.pose,frame.mouse,frame.t,frame.dt,screens,frame.darkRoom)
   }
-  return {scene,change,quality,render,present,get camera(){return camera},get view(){return view}}
+  return {scene,change,quality,render,present,custom:!!custom,problem,get camera(){return camera},get view(){return view}}
 }
 
 export async function makeStage(canvas,publish=null){
@@ -457,5 +470,5 @@ export async function makeStage(canvas,publish=null){
     if(publish)publish({pose,mouse,t,dt,view,width:canvas.width,camera:room.camera,
       darkRoom:input.darkRoom,feeds:screens.map(s=>s?.revision?s.id:0)})
   }
-  return {change,draw,input,wave(){waving=performance.now()},quality:room.quality}
+  return {change,draw,input,custom:room.custom,problem:room.problem,wave(){waving=performance.now()},quality:room.quality}
 }

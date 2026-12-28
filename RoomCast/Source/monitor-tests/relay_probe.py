@@ -120,7 +120,7 @@ def test(root,restricted):
             resources=exe.parents[1]/'Resources'
             (resources/'Studio').mkdir(parents=True)
             installed=root.parent/'RoomCast.app'/'Contents'/'Resources'
-            for f in ['server.cjs','monitor-service.cjs','Studio/index.html','Studio/clean.html']:
+            for f in ['server.cjs','monitor-service.cjs','room-service.cjs','Studio/index.html','Studio/clean.html']:
                 shutil.copyfile(installed/f,resources/f)
             time.sleep(.55)
             assert window.poll() is None

@@ -1,10 +1,10 @@
 // A session-local role key is injected into each top-level document by
 // the loopback server. The receiving page can only read published feeds.
-const key=document.querySelector('meta[name=roomcast-monitor]')?.content
+export const monitorKey=document.querySelector('meta[name=roomcast-monitor]')?.content
 export function monitorRequest(action,signal){
-  if(!key)return Promise.reject(Error('Session ended'))
+  if(!monitorKey)return Promise.reject(Error('Session ended'))
   return fetch('/monitors/'+action,{method:'POST',cache:'no-store',redirect:'error',
-    headers:{'X-RoomCast-Monitor':key},signal})
+    headers:{'X-RoomCast-Monitor':monitorKey},signal})
 }
 
 // Input is length-prefixed JPEG from the native process, never from a

@@ -3,6 +3,10 @@
 'use strict'
 const cp=require('node:child_process'),path=require('node:path'),fs=require('node:fs')
 const assert=require('node:assert/strict')
+// Each session starts without the displays remembered by the real app or an earlier test.
+const data=process.env.TEST_RC_DATA||fs.mkdtempSync(path.join(require('node:os').tmpdir(),'roomcast-data-'))
+if(!process.env.TEST_RC_DATA)process.once('exit',()=>fs.rmSync(data,{recursive:true,force:true}))
+process.env.ROOMCAST_DATA=data
 const native=cp.spawn
 const resources=process.env.TEST_RC_RESOURCES
 assert(process.argv.includes('--equibop')&&resources&&process.env.TEST_RC_FIXTURES)

@@ -35,7 +35,7 @@ $compile -O3 -Wall -Wextra -Wno-cast-function-type -municode -mwindows -static -
   -lmf -lmfplat -lmfuuid -lwmcodecdspuuid -lole32 -luuid -o "$out/files/RoomCast.exe"
 
 cp "$cache/node-$node_version.exe" "$out/files/node.exe"
-cp ../Source/{server,monitor-service}.cjs "$out/files/"
+cp ../Source/{server,monitor-service,room-service}.cjs "$out/files/"
 cp "$cache/softcam/LICENSE" "$out/files/Softcam-LICENSE.txt"
 curl -fsSL "https://raw.githubusercontent.com/nodejs/node/$node_version/LICENSE" -o "$out/files/Node-LICENSE.txt"
 cp "$root/COPYING" "$out/files/"

@@ -9,7 +9,8 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {chromium} from 'playwright-core'
 const app=path.join(process.env.ProgramFiles,'RoomCast')
-const server=spawn(path.join(app,'node.exe'),[path.join(app,'server.cjs'),'--serve'],{stdio:['ignore','pipe','inherit'],windowsHide:true})
+const server=spawn(path.join(app,'node.exe'),[path.join(app,'server.cjs'),'--serve'],{stdio:['ignore','pipe','inherit'],windowsHide:true,
+  env:{...process.env,ROOMCAST_DATA:path.join(process.env.TEMP,'roomcast-test')}})
 const url=(await once(server.stdout,'data'))[0].toString().trim()
 const blank=http.createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<video muted playsinline></video>')}).listen(0,'127.0.0.1')
 await once(blank,'listening')

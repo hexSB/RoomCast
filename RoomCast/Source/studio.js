@@ -4,6 +4,7 @@ import {setupDesk} from './desk-live.js'
 import {setupEquibopDesk} from './equibop-desk.js'
 import {controllerLink} from './link.js'
 import {makeVideo} from './live-video.js'
+import {setupRooms} from './rooms.js'
 const id=k=>document.getElementById(k)
 const cameraName=navigator.userAgent.includes('Windows')?'RoomCast Camera':'OBS Virtual Camera'
 const canvas=id('render'), options=[...document.querySelectorAll('[data-view]')]
@@ -256,6 +257,17 @@ function applySettings(){
   updateStatus(session)
 }
 function bind(){
+  if(stage.custom){
+    id('deskPanel').querySelector('section p').textContent=link?
+      'The built-in display goes on screen 1 and the external display on screen 2. Only Show makes a preview visible to viewers.':
+      'Choose a source for either screen. Show makes it visible to viewers.'
+    document.querySelectorAll('.monitor').forEach((card,i)=>{
+      card.querySelector('strong').textContent='Screen '+(i+1)
+      card.querySelector('.remove').setAttribute('aria-label','Disconnect screen '+(i+1))
+    })
+  }
+  setupRooms({hint,paired:!!link})
+  if(stage.problem)hint(stage.problem,12000)
   if(link){
     window.roomCastPreview=visible=>{preview=visible}
     desk=setupEquibopDesk(stage.input,hint)

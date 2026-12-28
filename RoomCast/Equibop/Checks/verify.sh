@@ -12,6 +12,7 @@ electron="${1:?Pass an isolated Electron 45 binary as the first argument.}"
 react="${2:?Pass the node_modules folder containing React 19 and ReactDOM 19 as the second argument.}"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
+export ROOMCAST_DATA="$scratch/data"
 cd "$EC"
 node -e 'const asar = require("@electron/asar");require("fs").writeFileSync(process.argv[1],asar.extractFile("/Applications/equibop.app/Contents/Resources/app.asar","dist/js/renderer.js"))' "$scratch/renderer.js"
 node -e 'const asar = require("@electron/asar");const css = JSON.parse(asar.extractFile("/Applications/equibop.app/Contents/Resources/app.asar","dist/js/renderer.css.map"));require("fs").writeFileSync(process.argv[1],css.sourcesContent[css.sources.findIndex(f=>f.endsWith("/screenSharePicker.css"))])' "$scratch/renderer-components_screenSharePicker.css"

@@ -1,5 +1,6 @@
 import {connectActivity} from './desk-live.js'
 import {monitorRequest,openMonitor} from './monitor-stream.js'
+import {roomRequest} from './rooms.js'
 const id=name=>document.getElementById(name)
 const failure={
   3:'Allow Screen & System Audio Recording in macOS for the app it identifies, then reopen RoomCast. No system audio is requested.',
@@ -62,6 +63,7 @@ export function setupEquibopDesk(input,hint){
     }
     update()
   }
+  const remember=(s,name)=>roomRequest('display',{slot:s.index,name}).catch(console.error)
   function preview(s,display){
     cancelList()
     clear(s)
@@ -108,7 +110,7 @@ export function setupEquibopDesk(input,hint){
         name.textContent=d.name
         size.textContent=d.width+' × '+d.height
         option.append(name,size)
-        option.onclick=()=>preview(s,d)
+        option.onclick=()=>{remember(s,d.name);preview(s,d)}
         chooser.append(option)
       }
       chooser.querySelector('.displayOption').focus({preventScroll:true})
@@ -146,10 +148,25 @@ export function setupEquibopDesk(input,hint){
   }
   for(const s of slots){
     s.action.onclick=()=>toggle(s)
-    s.remove.onclick=()=>{cancelList();clear(s);note('')}
+    s.remove.onclick=()=>{remember(s,'');cancelList();clear(s);note('')}
   }
   id('stopScreens').onclick=stopScreens
   note('');update()
+  // Reopen last time's displays as private previews. Only Show publishes them.
+  async function reconnect(){
+    await window.roomCastReady
+    const {displays:names}=await (await roomRequest('list')).json()
+    if(!names.some(Boolean)||listing||slots.some(s=>s.feed))return
+    const r=await monitorRequest('list')
+    if(!r.ok)return
+    const displays=await r.json()
+    if(listing)return
+    for(const s of slots){
+      const display=displays.find(d=>d.name===names[s.index]&&d.builtIn===(s.index===0))
+      if(display&&!s.feed)preview(s,display)
+    }
+  }
+  reconnect().catch(console.error)
   return {
     stopScreens,cancelList,
     close(){stopScreens();disconnectActivity()}
