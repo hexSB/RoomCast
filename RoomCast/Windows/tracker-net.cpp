@@ -2,6 +2,7 @@
 #define WIDL_EXPLICIT_AGGREGATE_RETURNS
 #define DML_TARGET_VERSION 0x2100
 #include "tracker-net.h"
+#include "tflite.h"
 #include <windows.h>
 #include <d3dcompiler.h>
 #include <dxgi1_6.h>
@@ -17,7 +18,6 @@
 #include <memory>
 
 using Microsoft::WRL::ComPtr;
-using std::vector;
 #define UUID(type,a,b,c,...) __CRT_UUID_DECL(type,a,b,c,__VA_ARGS__)
 UUID(IDMLDevice1,0xa0884f9a,0xd2be,0x4355,0xaa,0x5d,0x59,0x01,0x28,0x1a,0xd1,0xd2)
 UUID(IDMLOperator,0x26caae7a,0x3081,0x4633,0x95,0x81,0x22,0x6f,0xbe,0x57,0x69,0x5d)
@@ -76,7 +76,6 @@ static UINT64 ticket;
 static HANDLE done;
 static std::unique_ptr<Net> nets[NetCount];
 
-template<class T> static T load(const uint8_t *at) { T v;memcpy(&v,at,sizeof v);return v; }
 template<class T> static T proc(const wchar_t *dll,const char *name) {
     HMODULE library=LoadLibraryExW(dll,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
     return library?reinterpret_cast<T>(GetProcAddress(library,name)):nullptr;
@@ -147,39 +146,6 @@ void netClose() {
 }
 
 // ---- Reading a model ----
-
-// A flatbuffer table. The numbers of its fields come from TFLite's schema.
-struct Table {
-    const uint8_t *at;
-    const uint8_t *field(int id) const {
-        const uint8_t *index=at-load<int32_t>(at);
-        int offset=4+id*2<load<uint16_t>(index)?load<uint16_t>(index+4+id*2):0;
-        return offset?at+offset:nullptr;
-    }
-    const uint8_t *follow(int id) const { const uint8_t *f=field(id);return f?f+load<uint32_t>(f):nullptr; }
-    int byte(int id) const { const uint8_t *f=field(id);return f?*f:0; }
-    int number(int id) const { const uint8_t *f=field(id);return f?load<int32_t>(f):0; }
-    vector<int> numbers(int id) const {
-        const uint8_t *f=follow(id);
-        vector<int> all(f?load<uint32_t>(f):0);
-        if (f) memcpy(all.data(),f+4,all.size()*4);
-        return all;
-    }
-    vector<Table> tables(int id) const {
-        const uint8_t *f=follow(id);
-        vector<Table> all(f?load<uint32_t>(f):0);
-        for (auto &t:all) f+=4,t.at=f+load<uint32_t>(f);
-        return all;
-    }
-};
-
-static float half(uint16_t h) {
-    uint32_t bits=(h&0x7fffu)<<13,sign=(h&0x8000u)<<16;
-    float v=load<float>(reinterpret_cast<uint8_t *>(&bits))*0x1p112f;
-    memcpy(&bits,&v,4);
-    bits|=sign;
-    return load<float>(reinterpret_cast<uint8_t *>(&bits));
-}
 
 static Size packed(const Size &s) { return {s[1]*s[2]*s[3],s[2]*s[3],s[3],1}; } // As TFLite stores it.
 static Size planar(const Size &s) { return {s[1]*s[2]*s[3],s[2],1,s[1]*s[2]}; } // As DirectML prefers it.

@@ -3,8 +3,9 @@
 const cp=require('node:child_process'), path=require('node:path'), assert=require('node:assert/strict')
 const resources=require("node:fs").realpathSync(path.resolve(process.argv[2],"RoomCast.app/Contents/Resources"))
 const spawn=cp.spawn
-cp.spawn=(command,args)=>{
+cp.spawn=(command,args,options)=>{
   assert.equal(command,path.resolve(resources,'../MacOS/RoomCast'))
+  if(args[0]==='--track')return spawn(command,args,options)
   assert.deepEqual(args,['--desk-activity'])
   const feed=spawn(path.resolve('readouts/activity-test'),args)
   process.stdin.pipe(feed.stdin)

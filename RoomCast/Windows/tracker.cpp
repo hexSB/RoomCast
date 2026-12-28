@@ -1,6 +1,8 @@
 #include "tracker.h"
 #include "tracker-gpu.h"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cmath>

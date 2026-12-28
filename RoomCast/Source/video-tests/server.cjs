@@ -4,6 +4,7 @@ const resources=require('node:fs').realpathSync(path.resolve(process.argv[2],'Ro
 const spawn=cp.spawn
 cp.spawn=(command,args,options)=>{
   if(command==='/usr/bin/open'){process.stdout.write('open '+args[0]+'\n');return spawn('/usr/bin/true')}
+  if(args[0]==='--track')return spawn(command,args,options)
   if(args[0]!=='--camera')throw new Error('Unexpected process')
   const feed=spawn(path.resolve('readouts/camera-test'),args,options)
   feed.once('close',code=>process.stdout.write('closed '+code+'\n'))
