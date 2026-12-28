@@ -15,6 +15,7 @@ assert.equal(process.env.ROOMCAST_EQUIBOP_WINDOW,process.env.TEST_RC_OWNER)
 assert.equal(process.env.ROOMCAST_EQUIBOP_PID,process.env.TEST_RC_PID)
 cp.spawn=(command,args,opts)=>{
   assert.equal(command,path.resolve(resources,'../MacOS/RoomCast'))
+  if(args[0]==='--track')return native(command,args,opts)
   if(args[0]==='--desk-activity'){
     return native(process.execPath,['-e',`
       let t=0

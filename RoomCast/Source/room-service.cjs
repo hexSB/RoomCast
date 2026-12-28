@@ -6,7 +6,7 @@ const {Transform}=require('node:stream')
 const {pipeline}=require('node:stream/promises')
 const limit=256<<20
 const valid=/^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/
-const base=process.platform==='win32'?process.env.LOCALAPPDATA:path.join(os.homedir(),'Library','Application Support')
+const base=path.join(os.homedir(),'Library','Application Support')
 
 function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'RoomCast')){
   const rooms=path.join(folder,'Rooms'),settings=path.join(folder,'settings.json')

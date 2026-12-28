@@ -9,7 +9,24 @@ const V=(...p)=>new T.Vector3(...p)
 export class RoomError extends Error{}
 const reject=text=>{throw new RoomError(text)}
 
+// The Windows app has no server. Its own browser profile keeps the rooms instead.
+const app=window.chrome?.webview
+const place=name=>'/rooms/'+encodeURIComponent(name)
+async function keep(action,{name},file){
+  const rooms=await caches.open('rooms')
+  if(action==='import')await rooms.put(place(name),new Response(file))
+  if(action!=='list')return localStorage.setItem('rc.room',name)
+  const names=(await rooms.keys()).map(r=>decodeURIComponent(new URL(r.url).pathname.slice(7))).sort()
+  const room=localStorage.getItem('rc.room')
+  return Response.json({room:names.includes(room)?room:'',rooms:names})
+}
+async function storedRoom(){
+  const name=localStorage.getItem('rc.room')
+  return name&&await (await caches.open('rooms')).match(place(name))||new Response(null,{status:204})
+}
+
 export async function roomRequest(action,params={},body){
+  if(app)return keep(action,params,body)
   const r=await fetch('/rooms/'+action+'?'+new URLSearchParams(params),{method:'POST',body,cache:'no-store',
     headers:{'X-RoomCast':'rooms',...(monitorKey?{'X-RoomCast-Monitor':monitorKey}:{})}})
   if(!r.ok)throw Error('Room request failed ('+r.status+')')
@@ -107,7 +124,7 @@ export async function readRoom(data){
 
 // Null means the built-in bedroom.
 export async function loadRoom(){
-  const r=await fetch('room.glb')
+  const r=await (app?storedRoom():fetch('room.glb'))
   if(r.status===204)return null
   if(!r.ok)throw Error('Could not load the room')
   return readRoom(await r.arrayBuffer())

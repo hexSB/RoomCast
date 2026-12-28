@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Local seated avatar and room for window sharing",
   "scripts": {
-    "test": "node tracker-tests/pose.mjs && node tracker-tests/cadence.mjs && node tracker-tests/smoke.mjs && node test.mjs && node avatar-tests/motion.cjs && node desk-test.mjs && node video-test.mjs && node room-test.mjs",
+    "test": "node tracker-tests/pose.mjs && node tracker-tests/cadence.mjs && node tracker-tests/smoke.mjs && node tracker-tests/native.mjs && node tracker-tests/mac.mjs && node test.mjs && node pacing-test.mjs && node avatar-tests/motion.cjs && node desk-test.mjs && node video-test.mjs && node room-test.mjs",
     "build": "./package.sh"
   },
   "type": "commonjs",

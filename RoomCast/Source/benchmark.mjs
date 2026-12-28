@@ -24,13 +24,8 @@ try{
   const cdp=await browser.newBrowserCDPSession()
   const processes=async()=>(await cdp.send('SystemInfo.getProcessInfo')).processInfo
   const context=await browser.newContext({viewport:{width:1220,height:850}})
-  await context.route('**/*',route=>{
-    const req=route.request()
-    const url=new URL(req.url())
-    const monitor=displays&&req.method()==='POST'&&url.pathname.startsWith('/monitors/')
-    if(url.origin!==origin||(!monitor&&req.method()!=='GET'))return route.abort()
-    return route.continue({headers:{...req.headers(),'X-RoomCast-Session':ticket}})
-  })
+  // Intercepting requests instead would copy every tracked picture through this script.
+  await context.setExtraHTTPHeaders({'X-RoomCast-Session':ticket})
   const [control,clean]=await Promise.all([context.newPage(),context.newPage()])
   await clean.setViewportSize({width:1920,height:1080})
   await control.addInitScript({content:readFileSync('tracker-tests/fixture.js','utf8')+'\nwindow.settings=settings'})
@@ -55,6 +50,15 @@ try{
     BroadcastChannel.prototype.postMessage=function(data){
       if(this.name==='roomcast-scene-v1'&&Number.isSafeInteger(data)&&data>0)stats.frames++
       return post.call(this,data)
+    }
+    const json=Response.prototype.json
+    Response.prototype.json=async function(){
+      const data=await json.call(this)
+      if(data?.type==='track-result'&&data.face.faceLandmarks.length){
+        stats.poses++
+        if(data.hands?.landmarks.length===2)stats.both++
+      }
+      return data
     }
     const send=Worker.prototype.postMessage
     const watched=new WeakSet()
@@ -83,10 +87,16 @@ try{
     return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
   })
   const result={chrome:browser.version(),gpu,readyMs,modelBytes:statSync(path.join(app,'Resources/Studio/sakurada.glb')).size}
+  // CPU seconds and memory of the server and its native helpers.
+  const helpers=()=>{
+    const all=execFileSync('ps',['-Ao','pid=,ppid=,rss=,time='],{encoding:'utf8'}).trim().split('\n').map(l=>l.trim().split(/\s+/))
+    const mine=all.filter(p=>p[0]==server.pid||p[1]==server.pid)
+    return {cpu:mine.reduce((sum,p)=>sum+p[3].split(':').reduce((t,n)=>t*60+Number(n),0),0),rss:mine.reduce((sum,p)=>sum+Number(p[2]),0)}
+  }
   const sample=async()=>{
-    const procs=await processes()
+    const procs=await processes(),native=helpers()
     const [preview,output]=await Promise.all([control,clean].map(p=>p.evaluate(()=>({...stats}))))
-    return {at:performance.now(),procs,preview,output}
+    return {at:performance.now(),procs,native,preview,output}
   }
   const round=v=>Math.round(v*10)/10
   async function measure(name){
@@ -99,12 +109,13 @@ try{
     const cpu=b.procs.reduce((sum,p)=>{
       const old=a.procs.find(prev=>prev.id===p.id)
       return sum+(old?p.cpuTime-old.cpuTime:0)
-    },0)
+    },b.native.cpu-a.native.cpu)
     const rss=execFileSync('ps',['-o','rss=','-p',b.procs.map(p=>p.id).join(',')],{encoding:'utf8'})
     const delta=(where,key)=>b[where][key]-a[where][key]
     result[name]={
       fps:round(frames/seconds),cpuPercent:round(100*cpu/seconds),cpuMsPerPair:round(cpu*1000/frames),
-      rssMiB:round(rss.trim().split(/\s+/).reduce((sum,k)=>sum+Number(k),0)/1024),
+      rssMiB:round(rss.trim().split(/\s+/).reduce((sum,k)=>sum+Number(k),b.native.rss)/1024),
+      helperCpu:round(100*(b.native.cpu-a.native.cpu)/seconds),
       draws:round(delta('output','draws')/frames),previewDraws:delta('preview','draws'),
       triangles:Math.round(delta('output','triangles')/frames),
       poseHz:round(delta('preview','poses')/seconds),bothHz:round(delta('preview','both')/seconds)

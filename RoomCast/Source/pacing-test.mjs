@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict'
+import {build} from 'esbuild'
+const {outputFiles}=await build({entryPoints:['pacing.js'],bundle:true,format:'esm',write:false})
+const {drawRate}=await import('data:text/javascript,'+encodeURIComponent(outputFiles[0].text))
+const rate=o=>drawRate({maxFPS:60,busy:true,linked:null,hidden:false,focused:true,call:null,video:false,...o})
+assert.equal(rate(),60,'visible preview')
+assert.equal(rate({busy:false}),30,'demo')
+assert.equal(rate({focused:false}),60,'a covered window can be the shared one')
+assert.equal(rate({video:true}),60,'watched preview with video')
+assert.equal(rate({video:true,focused:false}),30,'camera only')
+assert.equal(rate({video:true,hidden:true}),30,'minimized with video')
+assert.equal(rate({video:true,hidden:true,maxFPS:24}),24,'4K limit')
+assert.equal(rate({hidden:true}),0,'nobody watching')
+assert.equal(rate({hidden:true,call:{}}),60,'call window')
+assert.equal(rate({hidden:true,video:true,call:{}}),60,'call window and video')
+assert.equal(rate({hidden:true,linked:{}}),60,'paired renderer')
+console.log('PASS draw rate for each viewer')

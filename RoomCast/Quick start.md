@@ -13,10 +13,12 @@ Steps: [Equibop plugin](#in-equibop), [Mac app](#use-roomcast-as-your-camera-in-
 ## On Windows
 
 1. Run **RoomCast-Setup.exe** and click **Yes** when Windows asks for permission. If Windows shows a blue warning, choose **More info → Run anyway**.
-2. Open **RoomCast** from the desktop or Start menu and click **Start video**. Allow webcam access if asked.
+2. Open **RoomCast** from the desktop or Start menu and click **Start video**. It uses your webcam to move the avatar.
 3. In Discord, open **Settings → Voice & Video**, choose **RoomCast Camera** and turn on your video. Restart Discord if it was open during the install. Discord remembers the choice.
 
 OBS is not needed. The camera shows black until you start video and a dimmed last picture after you stop. The views, desk setup and controls below work the same way. Equibop sharing is only on the Mac.
+
+To use less processor, turn on **Settings → Track on graphics card**. It starts off. Turn it off again if a game slows down. If your graphics card cannot run it, RoomCast says so and keeps using the processor.
 
 ## In Equibop
 
@@ -44,7 +46,7 @@ To make a room from a picture, open this repository in Claude Code, attach the p
 
 In a custom room, **Desk setup** lists every monitor as **Screen 1**, **Screen 2** and so on. In Equibop any display can go on any of them, and the choice is remembered for each room. More than two live screens in Equibop need the current plugin build. Each live screen adds work for your computer.
 
-Rooms are copied to `~/Library/Application Support/RoomCast/Rooms` on a Mac and `%LOCALAPPDATA%\RoomCast\Rooms` on Windows. Delete a file there to remove a room.
+On a Mac, rooms are copied to `~/Library/Application Support/RoomCast/Rooms`. Delete a file there to remove a room. The Windows app keeps them with its settings in `%LOCALAPPDATA%\RoomCast`, so keep the original `.glb` to share it.
 
 ## Dark room
 
@@ -78,6 +80,8 @@ This works with the normal Discord app and other apps that accept a webcam. No m
 2. Click **Start camera**. Allow Chrome camera access if prompted. Sit naturally facing the camera until **Tracking** appears. Press **R** to recenter at any time.
 3. Click **Open call window**. In the call application, share just the window named **RoomCast Live**. Keep the studio open. You can change the angle or settings without showing the controls.
 4. Click **Stop camera** to release the camera. Close the studio to close the output as well. If a call app already has exclusive camera access, turn its camera off while sharing the RoomCast window.
+
+Tracking runs on your Mac's graphics chip. To use the processor instead, turn off **Settings → Track on graphics card**. The camera restarts, so look straight ahead.
 
 The settings button at the top changes cameras, output resolution and movement sensitivity. 1080p targets up to 60 fps during tracking. For a lighter workload choose 720p at 30 fps and switch webcam hand tracking off. The studio also has 1440p and 4K modes. The video your friends receive depends on your window size and call service.
 

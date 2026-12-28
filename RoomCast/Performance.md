@@ -1,5 +1,70 @@
 # RoomCast performance report
 
+## Windows app: native window, camera and tracking
+
+With tracking and video on, the Windows app uses about 2.7 times less CPU and half the memory. The goal was 10 times less. The remaining CPU is mostly the face and hand models themselves.
+
+CPU is a percentage of one core. Memory is private working set. Both cover every RoomCast process.
+
+| Scenario | CPU % | Memory MiB | Tracked poses per second |
+| --- | ---: | ---: | ---: |
+| Idle demo | 16 → 10 | 357 → 227 | Off |
+| Face, Studio view | 185 → 69 | 726 → 375 | 26–30 → 30 |
+| Face, another window in use | 186 → 64 | 718 → 376 | 26–30 → 25–30 |
+| Face, Head POV | 203 → 78 | 848 → 494 | 27–30 → 30 |
+| Face and both hands | 202 → 124 | 768 → 403 | 13–26 → 28–30 |
+
+An app watching the camera used 16–26% before and 8–17% after. The camera ran at 30 fps throughout. The installer went from 54 to 33 MB.
+
+These are medians of alternating 12-second runs on a Ryzen 7 5700X and RTX 5070 Ti: three for the new app, two for the old one and three for its hands row. A third old run of the other tracked rows was dropped because the script counted unrelated processes. That is fixed. CPU varied by up to 40% between identical runs, and by more when idle. The webcam was a synthetic clip. Measure in the desktop session: over SSH Edge draws without the graphics card, which made the old app look almost twice as slow.
+
+- **Camera.** The page used to compress each picture to H.264, post it to Node.js and have RoomCast.exe decompress it in software. Now a shader packs it as I420 and RoomCast.exe copies it through shared memory. Nothing is compressed, and the camera picture is 47–50 dB PSNR against the canvas. Nothing is read back while no app watches.
+- **Window.** RoomCast.exe hosts the page in WebView2, so Node.js, the local server and the separate helper processes are gone.
+- **Tracking.** The same MediaPipe 0.10.32 models run natively instead of in WebAssembly. CPU per picture fell from 24–26 to 12–13 ms for a face and from 56–60 to 27–29 ms with both hands. Differences from the old tracker are mostly within the change it shows when started one frame later.
+- **Drawing.** The avatar takes 12 draws instead of 50. Across 44 compared pictures the largest difference was 1/255 on at most 6 pixels. The preview draws at 30 fps while video is on and another window is in use, because the camera takes 30. Nothing is drawn when nobody can see it.
+- **Rejected.** Eight browser flags, a desynchronized canvas and frozen matrices gained nothing measurable. More tracking threads cost more CPU in total.
+
+### Tracking on the graphics card
+
+**Settings → Track on graphics card** is off by default. It runs the same models through DirectML, which is part of Windows, so the installer stays at 33 MB.
+
+| Scenario | CPU %, off → on | Memory MiB | GPU % | Tracked poses per second |
+| --- | ---: | ---: | ---: | ---: |
+| Face, Studio view | 101 → 47 | 381 → 352 | 4 → 8 | 30 → 30 |
+| Face, another window in use | 88 → 34 | 367 → 338 | 2 → 6 | 30 → 29 |
+| Face, Head POV | 95 → 48 | 494 → 465 | 3 → 8 | 30 → 30 |
+| Face and both hands | 137 → 53 | 397 → 363 | 4 → 10 | 26 → 29 |
+
+RoomCast.exe, which does the tracking, went from 91% to 5% with both hands. The rest is drawing and the webcam. These are medians of three alternating 15-second runs on the same PC while it was busy with other programs, so the "off" numbers are higher than in the table above. Both ways of tracking dropped below 27 poses per second with both hands in at least one run. The switch also takes about 87 MiB of video memory.
+
+- **Accuracy.** On five clips both ways found the same faces, hands and left/right labels, and the landmarks differed by about as much as the tracker's own noise. In harder clips one frame differed: the graphics card still saw a hand that was leaving the picture.
+- **Fallback.** Each model must give the right answer within 8 ms when the switch is turned on. Otherwise, or if the graphics card stops working later, the processor takes over and the page says so.
+- **First use.** Turning it on for the first time can pause tracking for about 3 seconds. Later it takes about 1 second.
+- **Not tested.** Laptops, Intel, AMD and built-in graphics, PCs with two graphics cards, and Windows 10. The most economical card that passes the check is used, so a slow one could still fall short of 30 poses per second with both hands.
+
+Run [benchmark.mjs](Windows/benchmark.mjs) on Windows to repeat this. [webcam.mjs](Windows/webcam.mjs) makes the clips. Add `gpu` at the end to turn the switch on.
+
+## Mac and Equibop
+
+### Tracking on the graphics chip
+
+The Mac and Equibop now run the face and hand models natively with Metal, using the same port of MediaPipe's steps as Windows. It is on by default because Equibop starts every session with the default settings and Mac chips are alike. **Settings → Track on graphics card** turns it off.
+
+| Scenario | CPU %, before → after | Tracked poses per second |
+| --- | ---: | ---: |
+| Face | 65 → 50 | 30 → 30 |
+| Face and both hands | 104 → 50 | 24 → 30 |
+
+CPU is a percentage of one core and covers Chrome, the server and the native helper. These are medians of three alternating 10-second runs of the standalone app on an M5 Pro with a synthetic webcam clip, a visible 60 fps preview and other programs open. Equibop runs the same code in Electron but its CPU was not measured. Memory varied too much between runs to compare.
+
+- **Accuracy.** Each model gives the same sum as TensorFlow Lite on a test pattern, and is refused otherwise. On five of seven clips the same faces, hands and left/right labels were found in every frame. In the clips with someone leaving the picture and with fast crossing hands one frame differed.
+- **Fallback.** Without the helper the page goes on with its own tracker, the same camera and a notice.
+- **Loopback.** Each picture is a request that carries its result back. An open stream used up the browser's six connections with two displays shared, and changing the view hung.
+- **Drawing.** Merging the avatar's draws read every texture for every pixel. That took 60% more graphics time per frame on Apple chips and delayed the tracker's start by up to 20 seconds. Each part now reads its own texture. Frame time and CPU match the old build, and 32 pictures differ from it by at most 1/255.
+- **Measuring.** Playwright records every upload, which made this route look three times as expensive in `benchmark.mjs`. The numbers above come from a plain Chrome.
+
+### Earlier work
+
 The optimized build keeps the same quality presets and removes work from both halves of an Equibop share. The measurements do not support a 100× application speedup. Tracked 1080p already runs near its configured 60 fps limit, so the useful measures are time to first preview, CPU use at the same frame rate, memory and tracking cadence.
 
 ## Second pass with both displays changing

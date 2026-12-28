@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {loadSakurada} from './sakurada.js'
+import {mergeLayers} from './layers.js'
 import {monitorLight,nightDesk,sampleRoomGLSL} from './monitor-light.js'
 import {createDeskMotion} from './arm-motion.js'
 import {createPerformance} from './performance.js'
@@ -191,11 +192,9 @@ function makeDisplay(scene,group,wPanel,hPanel){
   }
   return {show,video,group}
 }
-// These immutable plates are never edited or re-uploaded. In a paired
-// session context loss ends the share, so release decoded pixels after upload.
-// The standalone studio keeps its normal reloadable texture source.
-async function plate(path,strict){
-  if(!strict)return new T.TextureLoader().loadAsync(path)
+// These immutable plates are never edited or re-uploaded. Losing the graphics
+// context ends the page's drawing, so release decoded pixels after upload.
+async function plate(path){
   const response=await load(path)
   const image=await createImageBitmap(await response.blob(),{imageOrientation:'flipY'})
   const texture=new T.Texture(image)
@@ -205,9 +204,9 @@ async function plate(path,strict){
   texture.addEventListener('dispose',()=>image.close())
   return texture
 }
-async function staticMonitor(strict){
+async function staticMonitor(){
   const group=desktopPanel(.499,.681,-29)
-  const texture=await plate('aurora.webp',strict)
+  const texture=await plate('aurora.webp')
   texture.colorSpace=T.SRGBColorSpace
   const glass=new T.Mesh(new T.PlaneGeometry(.584,.3285),new T.MeshBasicMaterial({
     map:texture,color:0xe3e5ed,toneMapped:false
@@ -219,7 +218,9 @@ async function staticMonitor(strict){
 }
 async function makeMouse(){
   const {scene:mouse}=await new GLTFLoader().loadAsync('mouse.glb')
-  mouse.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true})
+  const shells=[]
+  mouse.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;shells.push(o)}})
+  mergeLayers(shells)
   const c=document.createElement('canvas')
   c.width=c.height=96
   const ctx=c.getContext('2d'),shade=ctx.createRadialGradient(48,48,10,48,48,48)
@@ -261,6 +262,7 @@ async function getCutaway() {
     if(mat.name.includes('Screen'))mat.emissiveIntensity=1.06
     group.add(m)
     for(const g of geos)g.dispose()
+    for(const a of [geom.index,...Object.values(geom.attributes)])a.onUpload(()=>{a.array=null})
   }
   const lamp=new T.PointLight(0xffae63,1.17,2.95,2)
   lamp.position.set(-1.53,1.82,-.38)
@@ -305,8 +307,8 @@ export async function makeRenderer(canvas,strict=true){
     console.error(e)
     problem=e instanceof RoomError?e.message:'Your room could not load, so the bedroom is shown. Import it again.'
   }
-  const [cams,avatar,mouseModel,right,depth]=await Promise.all([load('views.json').then(r=>r.json()),loadSakurada(strict),makeMouse(),
-    ...(custom?[]:[staticMonitor(strict),load('contact.bin').then(r=>r.arrayBuffer())])])
+  const [cams,avatar,mouseModel,right,depth]=await Promise.all([load('views.json').then(r=>r.json()),loadSakurada(),makeMouse(),
+    ...(custom?[]:[staticMonitor(),load('contact.bin').then(r=>r.arrayBuffer())])])
   scene.add(avatar.root,mouseModel,custom?custom.root:right)
   // The bedroom is a set of baked pictures over this depth mesh. Imported rooms are real 3D.
   const {group:contact,select}=custom?{}:occluder(depth)
@@ -341,7 +343,7 @@ export async function makeRenderer(canvas,strict=true){
       }else next=custom?.cameras[name]??cameraAt(cams[name])
       texture=textures.get(name)
       if(!texture&&!custom){
-        texture=await plate(name+'.webp',strict)
+        texture=await plate(name+'.webp')
         texture.colorSpace=T.SRGBColorSpace
         if(head){
           texture.wrapS=T.RepeatWrapping
