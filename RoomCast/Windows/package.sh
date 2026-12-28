@@ -11,35 +11,44 @@ for tool in x86_64-w64-mingw32-g++ makensis; do
 done
 mkdir -p "$cache" && rm -rf "$out" && mkdir -p "$out/files" "$out/objects"
 
-node_version=v26.15.1
-node_sum=b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e
-[[ -f "$cache/node-$node_version.exe" ]] || curl -fL "https://nodejs.org/dist/$node_version/win-x64/node.exe" -o "$cache/node-$node_version.exe"
-echo "$node_sum  $cache/node-$node_version.exe" | shasum -a 256 -c -
+fetch() { # url, sha256, file
+  [[ -f "$cache/$3" ]] || curl -fL "$1" -o "$cache/$3"
+  echo "$2  $cache/$3" | shasum -a 256 -c -
+}
+webview=1.0.4443.33
+fetch "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webview/microsoft.web.webview2.$webview.nupkg" \
+  a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b "webview2-$webview.zip"
+# Microsoft's Evergreen bootstrapper, for the few PCs without WebView2.
+fetch https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/63f5c9e2-3ccf-47c3-88cc-36a62477a1c5/MicrosoftEdgeWebview2Setup.exe \
+  63e5bf691a7ef836950a28ab98dca63a0572bdadabe15a69588e61cf7f1812a1 webview2-setup.exe
+sdk="$cache/webview2-$webview"
+[[ -d "$sdk" ]] || unzip -q "$sdk.zip" LICENSE.txt 'build/native/include/*' 'build/native/x64/*' -d "$sdk"
 
-# The virtual camera is Softcam (MIT) under RoomCast's name. camera.patch has the changes.
+# camera.cpp builds on Microsoft's DirectShow base classes, as packaged and MinGW-ready by Softcam (MIT) with camera.patch.
 commit=35349254167528884873e41c0b7e6b1939c74d26
 [[ -d "$cache/softcam" ]] || git clone -q https://github.com/tshino/softcam "$cache/softcam"
 git -C "$cache/softcam" checkout -qf $commit
 git -C "$cache/softcam" apply "$PWD/camera.patch"
 compile=(x86_64-w64-mingw32-g++ -std=c++17 -O2 -DNDEBUG -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00)
-src="$cache/softcam/src"
-for file in "$src/baseclasses/"{amfilter,combase,dllentry,dllsetup,mtype,source,wxlist,wxutil}.cpp "$src/softcamcore/"*.cpp "$src/softcam/softcam.cpp"; do
-  $compile -w -include camera-compat.h -I"$src" -I"$src/baseclasses" -c "$file" -o "$out/objects/${file:t:r}.o"
+src="$cache/softcam/src/baseclasses"
+for file in "$src/"{amfilter,combase,dllentry,dllsetup,mtype,source,wxlist,wxutil}.cpp camera.cpp; do
+  $compile -w -include camera-compat.h -I"$src" -c "$file" -o "$out/objects/${file:t:r}.o"
 done
-$compile -shared -static -s "$out/objects/"*.o "$src/softcam/softcam.def" \
+$compile -shared -static -s "$out/objects/"*.o camera.def \
   -lstrmiids -lole32 -loleaut32 -luuid -lwinmm -luser32 -ladvapi32 -lgdi32 -o "$out/files/RoomCastCamera.dll"
 
 python3 icon.py "$root/RoomCast/RoomCast.app/Contents/Resources/RoomCast.icns" "$out/files/RoomCast.ico"
 echo '1 ICON "RoomCast.ico"' | x86_64-w64-mingw32-windres -I "$out/files" -o "$out/icon.o"
 $compile -O3 -Wall -Wextra -Wno-cast-function-type -municode -mwindows -static -s RoomCast.cpp "$out/icon.o" \
-  -lmf -lmfplat -lmfuuid -lwmcodecdspuuid -lole32 -luuid -o "$out/files/RoomCast.exe"
+  -isystem "$sdk/build/native/include" "$sdk/build/native/x64/WebView2Loader.dll" \
+  -lole32 -luuid -ldwmapi -lshlwapi -lgdi32 -o "$out/files/RoomCast.exe"
 
-cp "$cache/node-$node_version.exe" "$out/files/node.exe"
-cp ../Source/{server,monitor-service}.cjs "$out/files/"
+cp "$sdk/build/native/x64/WebView2Loader.dll" "$out/files/"
+cp "$cache/webview2-setup.exe" "$out/"
 cp "$cache/softcam/LICENSE" "$out/files/Softcam-LICENSE.txt"
-curl -fsSL "https://raw.githubusercontent.com/nodejs/node/$node_version/LICENSE" -o "$out/files/Node-LICENSE.txt"
+cp "$sdk/LICENSE.txt" "$out/files/WebView2-LICENSE.txt"
 cp "$root/COPYING" "$out/files/"
 cp -R "$studio" "$out/files/Studio"
 version=$(plutil -extract CFBundleShortVersionString raw ../Source/Info.plist)
-makensis -V2 -DFILES="$out/files" -DOUTPUT="$out/RoomCast-Setup.exe" -DVERSION="$version" installer.nsi
+makensis -V2 -DFILES="$out/files" -DOUTPUT="$out/RoomCast-Setup.exe" -DWEBVIEW="$out/webview2-setup.exe" -DVERSION="$version" installer.nsi
 ls -lh "$out/RoomCast-Setup.exe"

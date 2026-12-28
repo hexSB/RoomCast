@@ -1,6 +1,8 @@
 // Encodes the drawn room and hands it to the native camera feeder over loopback.
+import {makeWindowsVideo} from './windows-video.js'
 const width=1920,height=1080,fps=30 // Matches the camera's only size and a normal webcam rate.
 export function makeVideo(canvas,onState){
+  if(window.chrome?.webview)return makeWindowsVideo(canvas,onState)
   let run=null
   const post=(path,body,signal)=>fetch(path,{method:'POST',headers:{'X-RoomCast':'camera'},body,signal})
   function stop(state='off'){

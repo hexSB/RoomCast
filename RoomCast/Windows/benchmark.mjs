@@ -1,11 +1,14 @@
 // Measures CPU, memory and GPU of every RoomCast process on Windows. Setup is the same as test.mjs.
-// node benchmark.mjs <app folder> <clip folder from webcam.mjs> [seconds]. Browsers stay hidden.
+// node benchmark.mjs <app folder> <clip folder from webcam.mjs> [seconds]. Windows stay hidden.
+// Also measures versions before WebView2, which have node.exe. Run it on the desktop: ssh draws without the GPU.
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {chromium} from 'playwright-core'
+import {launch} from './launch.mjs'
 const [app,clips,time='15']=process.argv.slice(2),seconds=Number(time)
 const round=v=>Math.round(v*10)/10
 const flags=['--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-background-timer-throttling']
@@ -20,7 +23,7 @@ function tree(all,roots){
   for(let n=-1;n!==ids.size;){n=ids.size;for(const p of all)if(ids.has(p.ParentProcessId))ids.add(p.ProcessId)}
   return ids
 }
-const kind=p=>(p.CommandLine?.match(/--utility-sub-type=\S*?(\w+)(\s|$)/)?.[1]??p.CommandLine?.match(/--type=(\S+)/)?.[1]??p.Name.replace('.exe',''))
+const kind=p=>(p.CommandLine?.match(/--utility-sub-type=\S*?(\w+)(\s|$)/)?.[1]??p.CommandLine?.match(/--type=(\S+)/)?.[1]??p.Name.replace('.exe','').replace('msedgewebview2','msedge'))
 function compare(a,b,roots){
   const ids=tree(b.p,roots),wall=b.t-a.t,cpu={},mem={},gpu={}
   let cpuTotal=0,memTotal=0
@@ -43,15 +46,21 @@ function compare(a,b,roots){
 const blank=http.createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<video muted playsinline></video>')}).listen(0,'127.0.0.1')
 await once(blank,'listening')
 const result={}
-async function run(clip,scenarios){
+const media=clip=>['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-video-capture='+path.resolve(clips,clip)]
+async function launchOld(clip){
   const server=spawn(path.join(app,'node.exe'),[path.join(app,'server.cjs'),'--serve'],{stdio:['ignore','pipe','inherit'],windowsHide:true})
   const url=(await once(server.stdout,'data'))[0].toString().trim()
-  const host=await chromium.launchServer({channel:'msedge',headless:true,args:[...flags,'--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-video-capture='+path.resolve(clips,clip)]})
+  const host=await chromium.launchServer({channel:'msedge',headless:true,args:[...flags,...media(clip)]})
+  const page=await (await chromium.connect(host.wsEndpoint())).newPage({viewport:{width:1220,height:770}})
+  await page.goto(url)
+  return {page,roots:[server.pid,host.process().pid],async close(){await host.close();server.kill()}}
+}
+async function run(clip,scenarios){
+  const old=fs.existsSync(path.join(app,'node.exe')),studio=await (old?launchOld(clip):launch(app,media(clip)))
   const viewerHost=await chromium.launchServer({channel:'msedge',headless:true,args:['--use-fake-ui-for-media-stream']})
-  const studio=await chromium.connect(host.wsEndpoint()),viewer=await chromium.connect(viewerHost.wsEndpoint())
-  const roots=[server.pid,host.process().pid]
+  const viewer=await chromium.connect(viewerHost.wsEndpoint()),roots=studio.roots??[studio.pid]
   try{
-    const p=await studio.newPage({viewport:{width:1220,height:770}}),errors=[]
+    const p=studio.page,errors=[]
     p.on('pageerror',e=>errors.push(e.message))
     await p.addInitScript(()=>{
       const stats=window.stats={draws:0,frames:0,poses:0,hands:0}
@@ -65,7 +74,7 @@ async function run(clip,scenarios){
       }
     })
     const opened=performance.now()
-    await p.goto(url);await p.waitForSelector('[data-ready]',{timeout:60000})
+    await p.reload();await p.waitForSelector('[data-ready]',{timeout:60000})
     result.readyMs??=Math.round(performance.now()-opened)
     let v
     async function measure(name){
@@ -96,7 +105,7 @@ async function run(clip,scenarios){
       await measure(clip.split('.')[0]+' '+view)
     }
     assert.deepEqual(errors,[])
-  }finally{await host.close();await viewerHost.close();server.kill()}
+  }finally{await studio.close();await viewerHost.close()}
 }
 await run('face.y4m',['idle','front','head'])
 await run('hands.y4m',['front'])

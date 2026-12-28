@@ -7,6 +7,8 @@ InstallDir "$PROGRAMFILES64\RoomCast"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\RoomCast"
+; This 32-bit installer reads the 32-bit registry, where Edge lists WebView2.
+!define RUNTIME "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define MUI_ICON "${FILES}/RoomCast.ico"
 !define MUI_UNICON "${FILES}/RoomCast.ico"
 !define MUI_FINISHPAGE_RUN
@@ -23,18 +25,24 @@ Function OpenRoomCast
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\RoomCast.exe"'
 FunctionEnd
 
+; Windows locks the file of a running program. Versions before WebView2 ran as node.exe.
 !macro CheckClosed UN
 Function ${UN}CheckClosed
-  IfFileExists "$INSTDIR\node.exe" 0 done
+  StrCpy $1 "RoomCast.exe"
   again:
+    IfFileExists "$INSTDIR\$1" 0 closed
     ClearErrors
-    FileOpen $0 "$INSTDIR\node.exe" a
-    IfErrors 0 closed
+    FileOpen $0 "$INSTDIR\$1" a
+    IfErrors 0 free
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Close RoomCast, then try again." /SD IDCANCEL IDRETRY again
     SetErrorLevel 2
     Quit
-  closed:
+  free:
     FileClose $0
+  closed:
+    StrCmp $1 "node.exe" done
+    StrCpy $1 "node.exe"
+    Goto again
   done:
 FunctionEnd
 !macroend
@@ -60,8 +68,25 @@ Section
   Call CheckClosed
   !insertmacro MoveCamera
   RMDir /r "$INSTDIR\Studio"
+  Delete "$INSTDIR\node.exe"
+  Delete "$INSTDIR\*.cjs"
+  Delete "$INSTDIR\Node-LICENSE.txt"
   SetOutPath "$INSTDIR"
   File /r "${FILES}/*"
+  ; Windows 11 and most Windows 10 PCs already have WebView2.
+  ReadRegStr $0 HKLM "${RUNTIME}" "pv"
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "${RUNTIME}" "pv"
+  ${EndIf}
+  ${If} $0 == ""
+  ${OrIf} $0 == "0.0.0.0"
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\webview2.exe" "${WEBVIEW}"
+    ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install' $0
+    ${If} $0 != 0
+      MessageBox MB_ICONEXCLAMATION "Windows could not add Microsoft Edge WebView2 (error $0). Connect to the internet and run this installer again." /SD IDOK
+    ${EndIf}
+  ${EndIf}
   ; This installer is 32-bit. Sysnative reaches the 64-bit tool.
   ExecWait '"$WINDIR\Sysnative\regsvr32.exe" /s "$INSTDIR\RoomCastCamera.dll"' $0
   ${If} $0 != 0

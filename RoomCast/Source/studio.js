@@ -154,7 +154,7 @@ function attachCall(who,video){
   outputState(true)
 }
 function showOutput(){
-  if(pop&&!pop.closed){pop.focus();return}
+  if(pop&&!pop.closed){pop.focus();window.chrome?.webview?.postMessage({type:'call-focus'});return}
   const w=Math.min(1280,screen.availWidth-52)
   pop=window.open('output.html','RoomCastLive','popup=yes,resizable=yes,width='+w+',height='+Math.round(w*9/16))
   if(!pop)hint('Allow pop-ups, or press H and share this window.',6000)
@@ -315,8 +315,8 @@ function bind(){
     if(options[Number(k)-1])options[Number(k)-1].click()
   })
 }
-// Let the loopback server exit after the last studio window closes.
-if(!link){
+// Let the loopback server exit after the last studio window closes. The Windows app has no server.
+if(!link&&!window.chrome?.webview){
   const connection=new EventSource('/presence')
   window.addEventListener('pagehide',()=>connection.close())
 }
