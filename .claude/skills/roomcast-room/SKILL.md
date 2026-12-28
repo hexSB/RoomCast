@@ -50,6 +50,6 @@ RoomCast ignores lamps in the file and lights every room itself. For baked light
 
 ## Hand over
 
-Give the user the `.glb` and the pictures. They choose **Settings → Import a room → Import…** once. To share the room, they send that same `.glb` and the other person imports it the same way. Importing a file with the same name replaces the earlier version.
+Give the user the `.glb` and the pictures. They drag it onto the RoomCast window or choose **Settings → Import a room → Import…** once. To share the room, they send that same `.glb` and the other person imports it the same way. Importing a file with the same name replaces the earlier version.
 
 Keep rooms, textures and previews out of commits. Only share models and images the user has the right to share.

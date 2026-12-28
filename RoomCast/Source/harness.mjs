@@ -43,9 +43,9 @@ export async function view(p,k){
 }
 
 // Import through the studio. Returns the refusal shown to the user, or nothing.
-export async function importRoom(p,file){
-  await p.evaluate(()=>{window.beforeImport=true})
-  await p.setInputFiles('#roomFile',file)
+export async function importRoom(p,file,pick=()=>p.setInputFiles('#roomFile',file)){
+  await p.evaluate(()=>{window.beforeImport=true;document.getElementById('hint').hidden=true})
+  await pick()
   await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready||
     !document.getElementById('hint').hidden&&!/^Checking/.test(document.getElementById('hint').textContent),undefined,{timeout:60000})
   if(await p.evaluate(()=>!!window.beforeImport))return p.innerText('#hint')

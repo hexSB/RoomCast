@@ -138,6 +138,31 @@ try{
   assert.equal(await p.locator('.monitor strong').first().textContent(),'Screen 1')
   console.log('PASS the room is still there after closing RoomCast')
 
+  // Files dragged in from the desktop, as the browser itself delivers them.
+  const cdp=await studio.c.newCDPSession(p)
+  const drag=(type,file)=>cdp.send('Input.dispatchDragEvent',{type,x:600,y:400,data:{items:[],files:[file],dragOperationsMask:1}})
+  const dropped=file=>importRoom(p,file,async()=>{for(const type of ['dragEnter','dragOver','drop'])await drag(type,file)})
+  const good=room('Dropped')
+  await drag('dragEnter',good);await drag('dragOver',good)
+  await p.waitForSelector('#drop',{state:'visible'})
+  await p.screenshot({path:'readouts/room-drop.png'})
+  await p.dispatchEvent('#render','dragleave')
+  assert(await p.isHidden('#drop'))
+  // A cancelled drag may not say so. The next mouse movement clears it.
+  await drag('dragOver',good)
+  await p.waitForSelector('#drop',{state:'visible'})
+  await drag('dragCancel',good)
+  await p.mouse.move(500,300)
+  await p.waitForSelector('#drop',{state:'hidden'})
+  const text=path.join(dir,'notes.txt')
+  fs.writeFileSync(text,'not a room')
+  assert.match(await dropped(text),/could not be used/)
+  assert(await p.isHidden('#drop'))
+  assert.equal(await dropped(good),undefined)
+  assert.equal(saved().room,'Dropped')
+  assert.equal(await p.inputValue('#room'),'Dropped')
+  console.log('PASS a room dropped on the window is imported')
+
   // One screen, seven, then the most allowed, each with its own source.
   const only=n=>q=>[...q.filter(x=>!x.name.startsWith('RoomCast_')),...Array.from({length:n},(_,i)=>
     ({name:'RoomCast_Screen_'+(i+1),at:[(i-(n-1)/2)*.4,1.1,-.85],size:[.36,.22],color:[.1,.1,.1]}))]

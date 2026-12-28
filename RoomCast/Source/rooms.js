@@ -148,10 +148,9 @@ export async function setupRooms({hint,paired}){
     roomRequest('use',{name}).then(()=>changed(name)).catch(fail)
   }
   button.onclick=()=>file.click()
-  file.onchange=async()=>{
-    const picked=file.files[0]
-    file.value=''
-    if(!picked)return
+  async function add(picked){
+    if(!picked||button.disabled)return
+    if(!/\.glb$/i.test(picked.name))return fail(Error('Not a .glb'))
     button.disabled=true
     hint('Checking the room…',0)
     try{
@@ -165,6 +164,21 @@ export async function setupRooms({hint,paired}){
     }catch(e){fail(e)}
     button.disabled=false
   }
+  file.onchange=()=>{
+    const picked=file.files[0]
+    file.value=''
+    add(picked)
+  }
+  // Always take dropped files. Otherwise the window would leave RoomCast to open them.
+  const drop=document.getElementById('drop')
+  for(const type of ['dragover','drop'])addEventListener(type,e=>{
+    if(!e.dataTransfer.types.includes('Files'))return
+    e.preventDefault()
+    drop.hidden=type==='drop'
+    if(type==='drop')add(e.dataTransfer.files[0])
+  })
+  addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.hidden=true})
+  addEventListener('pointermove',()=>drop.hidden=true) // The pointer only moves again once a drag has ended.
   try{
     const saved=await (await roomRequest('list')).json()
     for(const name of saved.rooms)select.add(new Option(name,name))
