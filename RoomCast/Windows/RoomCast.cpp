@@ -10,10 +10,7 @@
 #include <iterator>
 #include <string>
 #include "camera.h"
-#if __has_include("tracker.h")
 #include "tracker.h"
-#define TRACKER
-#endif
 using std::wstring;
 
 static const wchar_t Origin[]=L"https://roomcast.example/"; // This name can never exist on the internet.
@@ -68,14 +65,17 @@ static const wchar_t *field(const wstring &json,const wchar_t *name) {
 }
 static double number(const wstring &json,const wchar_t *name) { return wcstod(field(json,name),nullptr); }
 
-static uint8_t *share(size_t size,const wchar_t *info,ICoreWebView2SharedBuffer **buffer) {
+static bool sendBuffer(ICoreWebView2SharedBuffer *buffer,const wchar_t *info) {
     ICoreWebView2_17 *web=nullptr;
-    BYTE *data=nullptr;
-    if (FAILED(studio.web->QueryInterface(IID_ICoreWebView2_17,(void **)&web))) return nullptr;
-    if (FAILED(environment->CreateSharedBuffer(size,buffer)) || FAILED((*buffer)->get_Buffer(&data)) ||
-        FAILED(web->PostSharedBufferToScript(*buffer,COREWEBVIEW2_SHARED_BUFFER_ACCESS_READ_WRITE,info))) data=nullptr;
+    if (FAILED(studio.web->QueryInterface(IID_ICoreWebView2_17,(void **)&web))) return false;
+    bool ok=SUCCEEDED(web->PostSharedBufferToScript(buffer,COREWEBVIEW2_SHARED_BUFFER_ACCESS_READ_WRITE,info));
     web->Release();
-    return data;
+    return ok;
+}
+static uint8_t *share(size_t size,const wchar_t *info,ICoreWebView2SharedBuffer **buffer) {
+    BYTE *data=nullptr;
+    bool ok=SUCCEEDED(environment->CreateSharedBuffer(size,buffer)) && SUCCEEDED((*buffer)->get_Buffer(&data));
+    return ok && sendBuffer(*buffer,info)?data:nullptr;
 }
 static void unshare(ICoreWebView2SharedBuffer *&buffer) {
     if (buffer) { buffer->Close(); buffer->Release(); }
@@ -211,71 +211,50 @@ static void deskTick() {
 }
 
 // ---- Tracking ----
-// tracker.h plugs in here. A thread runs one webcam picture at a time and posts back JSON.
 
-static ICoreWebView2SharedBuffer *webcamBuffer;
-#ifdef TRACKER
+// One thread makes every tracker call. The page waits for each result before it sends another picture.
+enum { TrackOpen=WM_APP,TrackFrame,TrackHands,TrackClose };
 static const size_t WebcamSize=1920*1080*4;
+static ICoreWebView2SharedBuffer *webcamBuffer; // Kept until exit, because the thread may still read it after a stop.
 static uint8_t *webcam;
-static HANDLE trackThread;
 static DWORD trackId;
-struct Shot { int64_t now; int width,height; };
 
-static DWORD WINAPI track(void *hands) {
+static DWORD WINAPI track(void *) {
     auto reply=[](const std::string &json) { PostMessageW(studio.handle,TrackMessage,0,(LPARAM)new wstring(json.begin(),json.end())); };
-    bool withHands=hands;
-    std::string error;
+    bool open=false,hands=false;
     MSG message;
-    PeekMessageW(&message,nullptr,0,0,PM_NOREMOVE);
-    bool open=trackerOpen(beside(L"Studio\\tracker"),error);
-    std::string quoted;
-    for (char c:error) if (c!='"' && c!='\\' && (unsigned char)c>=32) quoted+=c;
-    reply(open?"{\"type\":\"track-ready\"}":"{\"type\":\"track-error\",\"message\":\""+quoted+"\"}");
-    while (open && GetMessageW(&message,nullptr,0,0)>0) {
-        if (message.message==WM_APP) withHands=message.wParam;
-        if (message.message!=WM_APP+1) continue;
-        Shot *shot=(Shot *)message.lParam;
-        reply(trackerRun(webcam,shot->width,shot->height,shot->now,withHands));
-        delete shot;
+    while (GetMessageW(&message,nullptr,0,0)>0) {
+        if (message.message==TrackOpen || message.message==TrackHands) hands=message.wParam;
+        if (message.message==TrackClose) { trackerClose(); open=false; }
+        if (message.message==TrackOpen) {
+            std::string error;
+            open=trackerOpen(beside(L"Studio\\tracker"),error);
+            error.erase(std::remove_if(error.begin(),error.end(),[](unsigned char c) { return c<32 || c>126 || c=='"' || c=='\\'; }),error.end());
+            reply(open?"{\"type\":\"track-ready\"}":"{\"type\":\"track-error\",\"message\":\""+error+"\"}");
+        }
+        if (open && message.message==TrackFrame)
+            reply(trackerRun(webcam,LOWORD(message.lParam),HIWORD(message.lParam),message.wParam,hands));
     }
-    if (open) trackerClose();
     return 0;
-}
-#endif
-
-static void trackStop() {
-#ifdef TRACKER
-    if (trackThread) {
-        // The thread may not have a message queue yet.
-        while (!PostThreadMessageW(trackId,WM_QUIT,0,0) && WaitForSingleObject(trackThread,1)==WAIT_TIMEOUT);
-        WaitForSingleObject(trackThread,INFINITE);
-        CloseHandle(trackThread);
-        trackThread=nullptr;
-    }
-#endif
-    unshare(webcamBuffer);
 }
 
 static void trackMessage(const wstring &type,const wstring &json) {
-#ifdef TRACKER
     bool hands=!wcsncmp(field(json,L"hands"),L"true",4);
     if (type==L"track-start") {
-        trackStop();
-        webcam=share(WebcamSize,L"{\"name\":\"webcam\"}",&webcamBuffer);
-        if (webcam) trackThread=CreateThread(nullptr,0,track,(void *)(intptr_t)hands,0,&trackId);
-        if (!trackThread) post(L"{\"type\":\"track-error\",\"message\":\"Tracking could not start.\"}");
-    } else if (type==L"track-hands") PostThreadMessageW(trackId,WM_APP,hands,0);
-    else if (type==L"track-frame" && trackThread) {
+        static const wchar_t info[]=L"{\"name\":\"webcam\"}";
+        if (webcamBuffer?!sendBuffer(webcamBuffer,info):!(webcam=share(WebcamSize,info,&webcamBuffer)))
+            return post(L"{\"type\":\"track-error\",\"message\":\"Tracking could not start.\"}");
+        if (!trackId) CloseHandle(CreateThread(nullptr,0,track,nullptr,0,&trackId));
+        // A new thread needs a moment before it can take messages.
+        for (int i=0;i<1000 && !PostThreadMessageW(trackId,TrackOpen,hands,0);i++) Sleep(1);
+    } else if (type==L"track-hands") PostThreadMessageW(trackId,TrackHands,hands,0);
+    else if (type==L"track-frame") {
         double width=number(json,L"width"),height=number(json,L"height");
-        if (width<1 || height<1 || width*height*4>WebcamSize) return;
-        Shot *shot=new Shot{(int64_t)number(json,L"now"),(int)width,(int)height};
-        if (!PostThreadMessageW(trackId,WM_APP+1,0,(LPARAM)shot)) delete shot;
+        if (width>=1 && height>=1 && width<=65535 && height<=65535 && width*height*4<=WebcamSize)
+            PostThreadMessageW(trackId,TrackFrame,(WPARAM)number(json,L"now"),MAKELPARAM((WORD)width,(WORD)height));
     }
-#else
-    if (type==L"track-start") post(L"{\"type\":\"track-error\",\"message\":\"Native tracking is not built in.\"}");
-    (void)json;
-#endif
 }
+static void trackStop() { PostThreadMessageW(trackId,TrackClose,0,0); }
 
 // ---- Page ----
 
@@ -301,11 +280,11 @@ static void receive(const wstring &json) {
 
 static bool ours(const wstring &url) { return !url.compare(0,std::size(Origin)-1,Origin); }
 
-// The same files, types and protections as Source/server.cjs.
+// The same protections as Source/server.cjs.
 static void serve(ICoreWebView2WebResourceRequestedEventArgs *args) {
     static const wchar_t *types[][2]={{L".js",L"text/javascript; charset=utf-8"},{L".css",L"text/css"},{L".svg",L"image/svg+xml"},
-        {L".html",L"text/html; charset=utf-8"},{L".glb",L"model/gltf-binary"},{L".wasm",L"application/wasm"},{L".webp",L"image/webp"},
-        {L".bin",L"application/octet-stream"},{L".task",L"application/octet-stream"},{L".json",L"application/json"},{L".txt",L"text/plain"}};
+        {L".html",L"text/html; charset=utf-8"},{L".glb",L"model/gltf-binary"},{L".webp",L"image/webp"},
+        {L".bin",L"application/octet-stream"},{L".json",L"application/json"},{L".txt",L"text/plain"}};
     ICoreWebView2WebResourceRequest *request=nullptr;
     LPWSTR text=nullptr;
     args->get_Request(&request);
@@ -324,7 +303,7 @@ static void serve(ICoreWebView2WebResourceRequestedEventArgs *args) {
     if (type && plain) SHCreateStreamOnFileEx(beside((L"Studio\\"+file).c_str()).c_str(),STGM_READ|STGM_SHARE_DENY_WRITE,0,FALSE,nullptr,&stream);
     wstring headers=stream?L"Content-Type: "+wstring(type)+
         L"\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\n"
-        L"Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:; "
+        L"Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self' blob:; "
         L"img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; "
         L"frame-ancestors 'none'; form-action 'none'\r\nPermissions-Policy: camera="+(file==L"index.html"?L"(self)":L"()")+
         L", microphone=(), geolocation=(), display-capture="+(file==L"index.html"?L"(self)":L"()")+L"\r\nReferrer-Policy: no-referrer":L"";

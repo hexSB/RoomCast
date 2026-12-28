@@ -39,13 +39,13 @@ $compile -shared -static -s "$out/objects/"*.o camera.def \
 
 # The tracker runs MediaPipe (Apache-2.0) natively. Later releases add a usage uploader, so stay on this one.
 wheel=mediapipe-0.10.32-py3-none-win_amd64.whl
-[[ -f "$cache/$wheel" ]] || curl -fL "https://files.pythonhosted.org/packages/fe/63/c9172142521fc334fa891be9ef6259a3790502041b395127d63755cb3f0b/$wheel" -o "$cache/$wheel"
-echo "438d98977a4e1b0f88070ad16537a328912f847ce9debf236da047b0b483cbfd  $cache/$wheel" | shasum -a 256 -c -
+fetch "https://files.pythonhosted.org/packages/fe/63/c9172142521fc334fa891be9ef6259a3790502041b395127d63755cb3f0b/$wheel" \
+  438d98977a4e1b0f88070ad16537a328912f847ce9debf236da047b0b483cbfd $wheel
 $compile -Wall -Wextra -Wno-cast-function-type -c tracker.cpp -o "$out/tracker.o"
 
 python3 icon.py "$root/RoomCast/RoomCast.app/Contents/Resources/RoomCast.icns" "$out/files/RoomCast.ico"
 echo '1 ICON "RoomCast.ico"' | x86_64-w64-mingw32-windres -I "$out/files" -o "$out/icon.o"
-$compile -O3 -Wall -Wextra -Wno-cast-function-type -municode -mwindows -static -s RoomCast.cpp "$out/icon.o" \
+$compile -O3 -Wall -Wextra -Wno-cast-function-type -municode -mwindows -static -s RoomCast.cpp "$out/tracker.o" "$out/icon.o" \
   -isystem "$sdk/build/native/include" "$sdk/build/native/x64/WebView2Loader.dll" \
   -lole32 -luuid -ldwmapi -lshlwapi -lgdi32 -o "$out/files/RoomCast.exe"
 
@@ -55,6 +55,7 @@ cp "$cache/softcam/LICENSE" "$out/files/Softcam-LICENSE.txt"
 cp "$sdk/LICENSE.txt" "$out/files/WebView2-LICENSE.txt"
 cp "$root/COPYING" "$out/files/"
 cp -R "$studio" "$out/files/Studio"
+rm -r "$out/files/Studio/tracker/"{wasm,vision_bundle.js,worker.js}
 unzip -jqo "$cache/$wheel" mediapipe/tasks/c/libmediapipe.dll -d "$out/files/Studio/tracker"
 version=$(plutil -extract CFBundleShortVersionString raw ../Source/Info.plist)
 makensis -V2 -DFILES="$out/files" -DOUTPUT="$out/RoomCast-Setup.exe" -DWEBVIEW="$out/webview2-setup.exe" -DVERSION="$version" installer.nsi

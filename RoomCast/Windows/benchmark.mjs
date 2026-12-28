@@ -67,6 +67,9 @@ async function run(clip,scenarios){
       const raf=WebGL2RenderingContext.prototype
       for(const key of ['drawElements','drawArrays']){const old=raf[key];raf[key]=function(...a){stats.draws++;return old.apply(this,a)}}
       const clear=raf.clear;raf.clear=function(...a){if(!this.getParameter(this.FRAMEBUFFER_BINDING))stats.frames++;return clear.apply(this,a)}
+      window.chrome?.webview?.addEventListener('message',({data})=>{
+        if(data.type==='track-result'&&data.face.faceLandmarks.length){stats.poses++;if(data.hands?.landmarks.length===2)stats.hands++}
+      })
       const post=Worker.prototype.postMessage,seen=new WeakSet()
       Worker.prototype.postMessage=function(...a){
         if(!seen.has(this)){seen.add(this);this.addEventListener('message',({data})=>{if(data.pose){stats.poses++;if(data.pose.leftHand&&data.pose.rightHand)stats.hands++}})}

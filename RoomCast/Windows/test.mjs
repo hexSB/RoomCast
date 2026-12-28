@@ -105,7 +105,31 @@ try{
   }
   await p.evaluate(()=>{release();const e=document.getElementById('quality');e.value='1920';e.dispatchEvent(new Event('change'))})
   await p.reload();await p.waitForSelector('[data-ready]',{timeout:60000})
-  await p.click('[data-view=face]');await start()
+  await p.evaluate(()=>settings.visible=true);await p.click('[data-view=face]');await start()
+
+  // Native tracking
+  await p.waitForSelector('#status[data-state=tracking]',{timeout:20000})
+  await p.evaluate(()=>{window.results=[];chrome.webview.addEventListener('message',({data})=>{if(data.type==='track-result')results.push(data)});Object.assign(settings,{visible:true,left:true,right:true})})
+  const hands=n=>p.waitForFunction(n=>(results.at(-1)?.hands?.landmarks.length??0)===n,n,{timeout:10000})
+  await hands(2)
+  await p.evaluate(()=>{results.length=0});await v.waitForTimeout(2000)
+  const rate=await p.evaluate(()=>results.length)/2
+  console.log('tracks',rate,'times a second with both hands')
+  assert(rate>24)
+  await p.click('#recenter')
+  await p.evaluate(()=>document.getElementById('hands').click());await hands(0)
+  await p.evaluate(()=>document.getElementById('hands').click());await hands(2)
+  for(const quick of [false,true]){
+    await p.click('#camera');await p.waitForSelector('#status[data-state=stopped]')
+    if(!quick){
+      await p.evaluate(()=>{results.length=0});await v.waitForTimeout(500)
+      assert(await p.evaluate(()=>results.length)<2) // One can still be on its way.
+    }
+    await p.click('#camera')
+    if(quick){await p.click('#camera');await p.click('#camera')}
+    await p.waitForSelector('#status[data-state=tracking]',{timeout:20000});await hands(2)
+  }
+  console.log('hands toggle, recenter, camera stop and restart')
 
   // Nobody watching: no pictures. Someone returns: pictures at once.
   await unwatch();await v.waitForTimeout(600)
