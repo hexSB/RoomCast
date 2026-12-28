@@ -98,7 +98,7 @@ Share only **RoomCast Live** in the call. Everyone watching that window can see 
 ## Controls
 
 - **1–8** switch between Studio, Portrait, Desk, POV, Wide, Room, Orbit and Head POV.
-- **Orbit** loads the interactive cutaway. Drag to rotate, scroll to zoom and right-drag to pan. Click Orbit again to reset.
+- **Orbit** loads the interactive cutaway. Drag to rotate, scroll to fly toward whatever is under the pointer and right-drag to move sideways, up or down. You can go anywhere in the room. Click Orbit again to reset.
 - **W** waves. **R** recenters. **F** holds or resumes the Head POV camera.
 - **H** or a double-click hides the controls. Press **Esc** to show them. Use this mode if your call app cannot list the separate window.
 
