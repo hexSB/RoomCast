@@ -3,6 +3,7 @@ import {createTracker} from './tracking.js'
 import {setupDesk} from './desk-live.js'
 import {setupEquibopDesk} from './equibop-desk.js'
 import {controllerLink} from './link.js'
+import {makeVideo} from './live-video.js'
 const id=k=>document.getElementById(k)
 const canvas=id('render'), options=[...document.querySelectorAll('[data-view]')]
 const link=location.pathname==='/control'?controllerLink(canvas):null
@@ -13,6 +14,7 @@ if(link){
   id('privacyInfo').textContent='The video shows the 3D room and any monitors you choose to show. Camera tracking stays on this Mac. Controls stay private.'
   id('panel').querySelector('.keys').textContent='1–8 change angle · R recenter · W wave'
   id('clean').remove()
+  id('video').remove()
   const note=document.createElement('div')
   note.id='privacy'
   const title=document.createElement('strong')
@@ -32,11 +34,12 @@ if(link){
   document.querySelector('header .spacer').after(note)
   const end=id('popout')
   end.id='endSession'
+  end.className='share'
   end.querySelector('span').textContent='End session'
   end.querySelector('use').setAttribute('href','#close')
   end.onclick=link.close
 }
-let stage, desk, session='idle', actionTimer, pop=null, stream=null, cameraRequest=0, viewRequest=0
+let stage, desk, session='idle', actionTimer, pop=null, stream=null, cameraRequest=0, viewRequest=0, videoTip=''
 const active=()=>['loading','searching','tracking'].includes(session)
 function hint(text,duration=3300){
   clearTimeout(actionTimer)
@@ -89,7 +92,11 @@ function updateStatus(status,message){
   }
   if(status==='error')hint(message,8500)
   else if(status==='loading')hint('Look straight ahead while the camera starts.',4500)
-  else if(status==='tracking')hint('')
+  else if(status==='tracking'){
+    // The webcam's own messages would otherwise hide the next step.
+    hint(videoTip,9000)
+    videoTip=''
+  }
 }
 const tracker=createTracker({onStatus:updateStatus,onPose(pose){if(stage)stage.input.pose=pose}})
 async function refreshDevices(){
@@ -152,7 +159,39 @@ function showOutput(){
   if(!pop)hint('Allow pop-ups, or press H and share this window.',6000)
   else hint('Choose “RoomCast Live” in the screen sharing menu of your call.',5600)
 }
+const video=makeVideo(canvas,state=>{
+  const live=state==='live',setup=state==='approve'||state==='install'
+  id('video').classList.toggle('open',live)
+  id('video').querySelector('span').textContent=live?'Stop video':video.on?'Cancel':'Start video'
+  id('setup').hidden=!setup
+  if(setup){
+    const text=state==='approve'?
+      'Turn on OBS Virtual Camera under Camera Extensions, in Login Items & Extensions. RoomCast continues by itself. If it is not listed, open OBS once and click Start Virtual Camera.':
+      'RoomCast sends video through the free OBS camera. Install OBS in Applications, open it once and click Start Virtual Camera. After that you never need to open it.'
+    // This repeats while waiting. Only announce a change.
+    if(id('setupText').textContent!==text)id('setupText').textContent=text
+    id('setupOpen').textContent=state==='approve'?'Open Settings':'Get OBS'
+  }
+  if(state==='starting')hint('Starting video…',0)
+  else if(state==='off'||setup)hint('')
+  if(!live)videoTip=''
+  if(live){
+    const tip='Video is on. In Discord, choose “OBS Virtual Camera” as your camera.'
+    if(session!=='tracking')videoTip=tip
+    if(!active())startCamera()
+    else hint(tip,9000)
+  }else if(state==='denied')hint('Allow RoomCast under System Settings → Privacy & Security → Camera, then try again.',9000)
+  else if(state==='failed')hint('Video stopped. If OBS or another RoomCast window is using the camera, stop it there and try again.',9000)
+})
+function stopCamera(){++cameraRequest;tracker.stop()}
+function toggleVideo(){
+  if(!video.on)return video.start()
+  const live=id('video').classList.contains('open')
+  video.stop()
+  if(live)stopCamera()
+}
 window.addEventListener('pagehide',()=>{
+  video.stop()
   desk?.close()
   releaseFeed()
   if(pop&&!pop.closed)pop.close()
@@ -173,10 +212,11 @@ function tick(){
   if(pop?.closed)window.detachCall(pop)
   const tracking=active()||stage.input.desk
   const fps=tracking||now<fastUntil?maxFPS():Math.min(maxFPS(),30)
-  const step=(!link&&document.hidden&&!pop&&!tracking&&!stage.input.screens.some(Boolean))?200:1000/fps
+  const step=(!link&&document.hidden&&!pop&&!video.on&&!tracking&&!stage.input.screens.some(Boolean))?200:1000/fps
   if(now>=next-1||next-now>step){
     if(!preview)tracker.poll(now)
     stage.draw(now,preview)
+    video.frame(now)
     next=next>now-step*.65&&next<=now+1?next+step:now+step
   }
   setTimeout(tick,Math.max(1,next-performance.now()-.6))
@@ -223,13 +263,16 @@ function bind(){
     window.detachCall=detachCall
     window.attachCall=attachCall
     id('popout').onclick=showOutput
+    id('video').onclick=toggleVideo
+    id('setupOpen').onclick=()=>video.setup()
+    id('setupCancel').onclick=()=>video.stop()
     id('clean').onclick=()=>setClean(true)
     canvas.addEventListener('dblclick',()=>setClean(!document.body.classList.contains('clean')))
   }
   id('desk').onclick=()=>toggleDesk(id('deskPanel').hidden)
   id('deskDismiss').onclick=()=>toggleDesk(false)
   options.forEach(el=>el.onclick=()=>selectView(el.dataset.view))
-  id('camera').onclick=()=>{if(active()){++cameraRequest;tracker.stop();hint('Camera stopped.')}else startCamera()}
+  id('camera').onclick=()=>{if(active()){stopCamera();hint('Camera stopped.')}else startCamera()}
   id('hold').onclick=()=>holdView(!stage.input.holdView)
   id('recenter').onclick=()=>{holdView(false);tracker.recenter();hint('Centered on your current position.')}
   id('gesture').onclick=()=>{fastUntil=performance.now()+2100;stage.wave()}
@@ -285,7 +328,7 @@ async function boot(){
   if(link)await window.roomCastReady
   id('wait').hidden=true
   document.body.dataset.ready='true'
-  if(!link)canvas.addEventListener('webglcontextlost',()=>{tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
+  if(!link)canvas.addEventListener('webglcontextlost',()=>{video.stop();tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
 }
 boot().catch(error=>{
   if(link)return link.close()

@@ -2,8 +2,10 @@
 #include <unistd.h>
 int deskActivity(void);
 int monitorMain(int argc, const char **argv);
+int cameraMain(void);
 int main(int argc, const char **argv) {
   if (argc==2 && !strcmp(argv[1],"--desk-activity")) return deskActivity();
+  if (argc==2 && !strcmp(argv[1],"--camera")) return cameraMain();
   @autoreleasepool {
     if (argc>=2 && (!strcmp(argv[1],"--monitor-list") || !strcmp(argv[1],"--monitor-stream")))
       return monitorMain(argc,argv);

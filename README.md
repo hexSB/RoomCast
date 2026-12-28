@@ -1,6 +1,6 @@
 # RoomCast
 
-RoomCast is a macOS app for sharing a 3D room with a tracked avatar and live displays. Use the standalone preview or share the rendered scene through the included [Equibop plugin](src/userplugins/macScreenAudio.equibop).
+RoomCast is a macOS app for sharing a 3D room with a tracked avatar and live displays. Use it as a camera in the normal Discord app through OBS's virtual camera, or share the rendered scene through the included [Equibop plugin](src/userplugins/macScreenAudio.equibop).
 
 **Source only.** Packaging the app requires an existing RoomCast export with the baked scene and tracking files. Those assets are excluded from this repository.
 

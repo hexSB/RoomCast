@@ -15,6 +15,12 @@ See the [build instructions](../../README.md) for preparing the local assets and
 - Screenshots and the demonstration use the rendered output only. The packaged app never records frames.
 
 
+## Camera output
+
+**Start video** draws the room to a 1080p canvas, encodes it as H.264 in Chrome (live-video.js) and posts each frame to server.cjs. The native `--camera` process (camera.m) decodes it and writes to the sink stream of OBS's signed camera extension, so OBS does not need to run. A camera with RoomCast's own name would need a paid Apple Developer account to sign the extension.
+
+- Run node video-test.mjs after packaging to check setup, request validation, frame rate, colors, stopping and reloading. The real camera is replaced by video-tests/native.m, which saves a decoded frame.
+
 ## Performance checks
 
 From this directory, run `node benchmark.mjs` after packaging. Pass a path to another locally built RoomCast.app to measure a baseline with the same harness. Use separate runs on an otherwise idle machine and alternate builds. The script starts a temporary Chrome profile with the packaged controller and output pages, uses synthetic two-hand video with the real offline models, and prints JSON. It exercises the same preview pause signal sent by the Equibop plugin. The Electron check also drives the minimize and restore handlers.

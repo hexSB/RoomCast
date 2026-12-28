@@ -23,6 +23,35 @@ function activity(res){
   feed.once('error',()=>res.end())
   feed.stdout.on('error',()=>res.end()).pipe(res)
 }
+// One native process owns the outgoing camera. Its input closes with the studio's request.
+let camera
+function openCamera(res){
+  if(camera){res.writeHead(409);return res.end()}
+  const feed=camera=spawn(path.join(__dirname,'..','MacOS','RoomCast'),['--camera'],{stdio:['pipe','pipe','ignore']})
+  res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'})
+  const ended=()=>{if(camera===feed)camera=null;res.end()}
+  res.once('close',()=>feed.stdin.end())
+  feed.once('error',ended).once('close',ended)
+  feed.stdin.on('error',()=>{})
+  feed.stdout.pipe(res,{end:false})
+}
+function cameraFrame(req,res){
+  const size=Number(req.headers['content-length'])
+  if(!(size>=2&&size<=8<<20)){res.writeHead(413);return res.end()}
+  const parts=[]
+  req.on('data',d=>parts.push(d)).once('end',()=>{
+    const done=error=>{res.writeHead(error?409:204);res.end()}
+    if(!camera?.stdin.writable)return done(true)
+    const header=Buffer.alloc(4)
+    header.writeUInt32BE(size)
+    // Replying after the write lets a slow camera hold back the studio.
+    camera.stdin.write(Buffer.concat([header,...parts]),done)
+  })
+}
+const obsPages={
+  settings:'x-apple.systempreferences:com.apple.LoginItems-Settings.extension',
+  download:'https://obsproject.com/download'
+}
 function closeAfter(delay){
   clearTimeout(shutdown)
   shutdown=setTimeout(()=>{
@@ -51,6 +80,15 @@ const server=createServer((req,res)=>{
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||
         req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='desk')return reject(403)
     return activity(res)
+  }
+  if(!room&&(raw==='/camera'||raw.startsWith('/camera/'))){
+    if(req.method!=='POST'||req.headers.origin!=='http://'+host||
+        req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='camera')return reject(403)
+    if(raw==='/camera')return openCamera(res)
+    if(raw==='/camera/frame')return cameraFrame(req,res)
+    if(raw!=='/camera/setup')return reject(404)
+    spawn('/usr/bin/open',[fs.existsSync('/Applications/OBS.app')?obsPages.settings:obsPages.download],{stdio:'ignore'}).on('error',()=>{})
+    return reject(204)
   }
   if(!['GET','HEAD'].includes(req.method))return reject(403)
   if(service&&raw==='/presence'){res.writeHead(204);return res.end()}

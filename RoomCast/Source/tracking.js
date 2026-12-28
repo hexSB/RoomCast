@@ -1,4 +1,10 @@
 // A session owns the camera and inference worker. Nothing starts until start().
+const roomCamera = device => /^OBS Virtual Camera/.test(device?.label);
+async function listDevices() {
+  const devices = await navigator.mediaDevices?.enumerateDevices?.();
+  return devices?.filter(device => device.kind === 'videoinput' && !roomCamera(device)) || [];
+}
+
 export function createTracker({ onPose, onStatus }) {
   let session = null;
   let hands = true;
@@ -104,13 +110,21 @@ export function createTracker({ onPose, onStatus }) {
     if (!window.Worker || !window.createImageBitmap || !window.OffscreenCanvas)
       throw new Error('This browser lacks local tracking support. Try a current version of Chrome.');
 
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const request = id => navigator.mediaDevices.getUserMedia({
       video: {
-        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
+        ...(id ? { deviceId: { exact: id } } : { facingMode: 'user' }),
         width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 },
       },
       audio: false,
     });
+    let stream = await request(deviceId);
+    // Chrome may default to the camera RoomCast sends to. Track a real webcam instead.
+    if (roomCamera(stream.getVideoTracks()[0])) {
+      stream.getTracks().forEach(track => track.stop());
+      const [webcam] = await listDevices();
+      if (!webcam) throw new Error('Connect a webcam to move the avatar.');
+      stream = await request(webcam.deviceId);
+    }
     // The browser permission prompt can outlive this session.
     if (session !== s) return stream.getTracks().forEach(track => track.stop());
     s.stream = stream;
@@ -192,9 +206,6 @@ export function createTracker({ onPose, onStatus }) {
       hands = !!enabled;
       session?.worker?.postMessage({ type: 'hands', hands });
     },
-    async listDevices() {
-      const devices = await navigator.mediaDevices?.enumerateDevices?.();
-      return devices?.filter(device => device.kind === 'videoinput') || [];
-    },
+    listDevices,
   };
 }
