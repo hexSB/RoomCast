@@ -80,6 +80,10 @@ try{
 
   assert.equal(await importRoom(p,room('My room!')),undefined)
   assert.equal(saved().room,'My room-')
+  // The same name in other capitals replaces the room and keeps its spelling.
+  assert.equal(await importRoom(p,room('my ROOM!')),undefined)
+  assert.equal(saved().room,'My room-')
+  assert.equal(await p.inputValue('#room'),'My room-')
   assert.deepEqual(await p.locator('.monitor strong').allTextContents(),['Screen 1','Screen 2'])
   await showCards(p)
   await view(p,'wide')
@@ -123,12 +127,12 @@ try{
   assert.equal(await p.locator('.monitor strong').first().textContent(),'Screen 1')
   console.log('PASS the room is still there after closing RoomCast')
 
-  // One screen, then seven, each with its own source.
+  // One screen, seven, then the most allowed, each with its own source.
   const only=n=>q=>[...q.filter(x=>!x.name.startsWith('RoomCast_')),...Array.from({length:n},(_,i)=>
     ({name:'RoomCast_Screen_'+(i+1),at:[(i-(n-1)/2)*.4,1.1,-.85],size:[.36,.22],color:[.1,.1,.1]}))]
   // For monitor-tests/many-screens.cjs, which needs Electron.
   fs.copyFileSync(room('screens-6',only(6)),'readouts/screens-6.glb')
-  for(const n of [1,7]){
+  for(const n of [1,7,16]){
     assert.equal(await importRoom(p,room('screens-'+n,only(n))),undefined)
     assert.equal(await p.locator('.monitor').count(),n)
     await showCards(p)
@@ -140,11 +144,12 @@ try{
     await p.keyboard.press('Shift+Escape')
     assert(await p.isHidden('#liveCount'))
   }
+  assert.match(await importRoom(p,room('screens-17',only(17))),/up to 16/)
   await p.click('#prefs')
   await p.evaluate(()=>{window.beforeImport=true})
   await p.selectOption('#room','My room-')
   await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready)
-  console.log('PASS rooms with one and seven screens')
+  console.log('PASS rooms with one, seven and 16 screens')
 
   // The paired Equibop pages, with generated displays in place of real ones.
   async function equibop(check){

@@ -139,7 +139,9 @@ export async function setupRooms({hint,paired}){
     hint('Checking the room…',0)
     try{
       await readRoom(await picked.arrayBuffer())
-      const name=picked.name.replace(/\.glb$/i,'').replace(/[^A-Za-z0-9 _-]+/g,'-').replace(/^[^A-Za-z0-9]+/,'').slice(0,60)||'Room'
+      const typed=picked.name.replace(/\.glb$/i,'').replace(/[^A-Za-z0-9 _-]+/g,'-').replace(/^[^A-Za-z0-9]+/,'').slice(0,60)||'Room'
+      // Mac and Windows treat "my room" and "My Room" as one file, so keep the saved spelling.
+      const name=[...select.options].find(o=>o.value.toLowerCase()===typed.toLowerCase())?.value??typed
       await roomRequest('import',{name},picked)
       if(![...select.options].some(o=>o.value===name))select.add(new Option(name,name))
       changed(name)
