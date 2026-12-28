@@ -27,6 +27,7 @@
   <div id="status" role="status" data-state="idle"><span></span><b id="statusText">Camera off</b></div>
   <div class="spacer"></div>
   <button id="stopScreens" hidden title="Disconnect all screens (Shift + Esc)" aria-label="Stop screens"><svg><use href="#stop"/></svg><span>Stop screens</span></button>
+  <select id="room" title="Room" aria-label="Room"><option value="">Bedroom</option></select>
   <button id="desk" title="Desk setup" aria-label="Desk setup" aria-expanded="false" aria-controls="deskPanel"><svg><use href="#screens"/></svg><span>Desk setup</span><b id="liveCount" hidden></b></button>
   <button class="icon" id="prefs" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="panel"><svg><use href="#sliders"/></svg></button>
   <button id="popout" title="Open a window to screen share"><svg><use href="#pop"/></svg><span>Open call window</span></button>
@@ -70,7 +71,6 @@
 <aside id="panel" aria-label="Settings" hidden>
   <div class="row"><h2>Settings</h2><button id="dismiss" class="icon" aria-label="Close settings"><svg><use href="#close"/></svg></button></div>
   <label class="row" for="device">Camera<select id="device"><option value="">Default camera</option></select></label>
-  <label class="row" for="room">Room<select id="room"><option value="">Bedroom</option></select></label>
   <div class="row"><span>Import a room<small>A .glb made for RoomCast. It stays on this computer.</small></span><button id="importRoom">Import…</button><input type="file" id="roomFile" accept=".glb" hidden></div>
   <label class="row" for="quality">Output<select id="quality">
     <option value="1280">720p · Low power</option><option value="1920" selected>1080p · Smooth</option><option value="2560">1440p · High</option><option value="3840">4K · Ultra</option>

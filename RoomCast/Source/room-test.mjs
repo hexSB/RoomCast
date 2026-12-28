@@ -84,6 +84,7 @@ try{
   assert.equal(await importRoom(p,room('my ROOM!')),undefined)
   assert.equal(saved().room,'My room-')
   assert.equal(await p.inputValue('#room'),'My room-')
+  assert(await p.isVisible('header #room'))
   assert.deepEqual(await p.locator('.monitor strong').allTextContents(),['Screen 1','Screen 2'])
   await showCards(p)
   await view(p,'wide')
@@ -145,7 +146,6 @@ try{
     assert(await p.isHidden('#liveCount'))
   }
   assert.match(await importRoom(p,room('screens-17',only(17))),/up to 16/)
-  await p.click('#prefs')
   await p.evaluate(()=>{window.beforeImport=true})
   await p.selectOption('#room','My room-')
   await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready)
@@ -200,7 +200,6 @@ try{
   await p.reload();await p.waitForSelector('[data-ready]')
   assert.match(await p.innerText('#hint'),/bedroom is shown/)
   assert.equal(await p.locator('.monitor strong').first().textContent(),'Laptop')
-  await p.click('#prefs')
   await p.evaluate(()=>{window.beforeImport=true})
   await p.selectOption('#room','')
   await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready)

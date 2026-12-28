@@ -29,7 +29,6 @@ try{
   await cards(p,6)
   assert.equal(await p.locator('#room option').count(),2)
   await p.screenshot({path:'windows-room.png'})
-  await p.click('#prefs')
   await p.selectOption('#room','')
   await cards(p,2)
   console.log('PASS a room imports, survives a restart and can be switched off')
