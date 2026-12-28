@@ -1,5 +1,34 @@
 # RoomCast performance report
 
+## Windows app: native window, camera and tracking
+
+With tracking and video on, the Windows app uses about 2.7 times less CPU and half the memory. The goal was 10 times less. The remaining CPU is mostly the face and hand models themselves.
+
+CPU is a percentage of one core. Memory is private working set. Both cover every RoomCast process.
+
+| Scenario | CPU % | Memory MiB | Tracked poses per second |
+| --- | ---: | ---: | ---: |
+| Idle demo | 16 → 10 | 357 → 227 | Off |
+| Face, Studio view | 185 → 69 | 726 → 375 | 26–30 → 30 |
+| Face, another window in use | 186 → 64 | 718 → 376 | 26–30 → 25–30 |
+| Face, Head POV | 203 → 78 | 848 → 494 | 27–30 → 30 |
+| Face and both hands | 202 → 124 | 768 → 403 | 13–26 → 28–30 |
+
+An app watching the camera used 16–26% before and 8–17% after. The camera ran at 30 fps throughout. The installer went from 54 to 33 MB.
+
+These are medians of alternating 12-second runs on a Ryzen 7 5700X and RTX 5070 Ti: three for the new app, two for the old one and three for its hands row. A third old run of the other tracked rows was dropped because the script counted unrelated processes. That is fixed. CPU varied by up to 40% between identical runs, and by more when idle. The webcam was a synthetic clip. Measure in the desktop session: over SSH Edge draws without the graphics card, which made the old app look almost twice as slow.
+
+- **Camera.** The page used to compress each picture to H.264, post it to Node.js and have RoomCast.exe decompress it in software. Now a shader packs it as I420 and RoomCast.exe copies it through shared memory. Nothing is compressed, and the camera picture is 47–50 dB PSNR against the canvas. Nothing is read back while no app watches.
+- **Window.** RoomCast.exe hosts the page in WebView2, so Node.js, the local server and the separate helper processes are gone.
+- **Tracking.** The same MediaPipe 0.10.32 models run natively instead of in WebAssembly. CPU per picture fell from 24–26 to 12–13 ms for a face and from 56–60 to 27–29 ms with both hands. Differences from the old tracker are mostly within the change it shows when started one frame later.
+- **Drawing.** The avatar takes 12 draws instead of 50. Across 44 compared pictures the largest difference was 1/255 on at most 6 pixels. The preview draws at 30 fps while video is on and another window is in use, because the camera takes 30. Nothing is drawn when nobody can see it.
+- **Rejected.** Eight browser flags, a desynchronized canvas and frozen matrices gained nothing measurable. More tracking threads cost more CPU in total.
+- **Not done.** In a separate test DirectML ran the models with about 7 ms of CPU and 2.6 ms of GPU per frame, against 21 ms of CPU. It needs a rewrite of MediaPipe's steps around the models and was only tried on the RTX 5070 Ti.
+
+Run [benchmark.mjs](Windows/benchmark.mjs) on Windows to repeat this. [webcam.mjs](Windows/webcam.mjs) makes the clips.
+
+## Mac and Equibop
+
 The optimized build keeps the same quality presets and removes work from both halves of an Equibop share. The measurements do not support a 100× application speedup. Tracked 1080p already runs near its configured 60 fps limit, so the useful measures are time to first preview, CPU use at the same frame rate, memory and tracking cadence.
 
 ## Second pass with both displays changing

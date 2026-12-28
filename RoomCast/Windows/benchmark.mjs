@@ -13,14 +13,16 @@ const [app,clips,time='15']=process.argv.slice(2),seconds=Number(time)
 const round=v=>Math.round(v*10)/10
 const flags=['--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-background-timer-throttling']
 const script=`$ErrorActionPreference='SilentlyContinue'
-$p=@(Get-CimInstance Win32_Process|select ProcessId,ParentProcessId,Name,CommandLine,KernelModeTime,UserModeTime,PrivatePageCount,WorkingSetSize)
+$p=@(Get-CimInstance Win32_Process|select ProcessId,ParentProcessId,@{n='Born';e={$_.CreationDate.Ticks}},Name,CommandLine,KernelModeTime,UserModeTime,PrivatePageCount,WorkingSetSize)
 $w=@{};Get-CimInstance Win32_PerfRawData_PerfProc_Process|%{$w[[string]$_.IDProcess]=$_.WorkingSetPrivate}
 $g=@(Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine|select Name,RunningTime)
 @{t=[DateTime]::UtcNow.Ticks;p=$p;w=$w;g=$g}|ConvertTo-Json -Depth 4 -Compress`
 const snapshot=()=>JSON.parse(execFileSync('powershell',['-NoProfile','-Command',script],{encoding:'utf8',maxBuffer:1<<28}))
 function tree(all,roots){
   const ids=new Set(roots)
-  for(let n=-1;n!==ids.size;){n=ids.size;for(const p of all)if(ids.has(p.ParentProcessId))ids.add(p.ProcessId)}
+  // Windows reuses process IDs, so a parent must also be older than its child.
+  const born=new Map(all.map(p=>[p.ProcessId,p.Born]))
+  for(let n=-1;n!==ids.size;){n=ids.size;for(const p of all)if(ids.has(p.ParentProcessId)&&born.get(p.ParentProcessId)<=p.Born)ids.add(p.ProcessId)}
   return ids
 }
 const kind=p=>(p.CommandLine?.match(/--utility-sub-type=\S*?(\w+)(\s|$)/)?.[1]??p.CommandLine?.match(/--type=(\S+)/)?.[1]??p.Name.replace('.exe','').replace('msedgewebview2','msedge'))
