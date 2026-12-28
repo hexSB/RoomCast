@@ -50,7 +50,7 @@ export async function importRoom(p,file){
     !document.getElementById('hint').hidden&&!/^Checking/.test(document.getElementById('hint').textContent),undefined,{timeout:60000})
   if(await p.evaluate(()=>!!window.beforeImport))return p.innerText('#hint')
 }
-// Put a numbered card on each monitor, magenta on 1 and green on 2.
+// Put a numbered card on each monitor, magenta on 1, green on 2, then other colours.
 export async function showCards(p){
   await p.evaluate(()=>{
     let n=0
@@ -58,7 +58,7 @@ export async function showCards(p){
       const el=document.createElement('canvas'),ctx=el.getContext('2d'),i=n++
       el.width=1280;el.height=720
       const paint=()=>{
-        ctx.fillStyle=['#ff00ff','#00ff00'][i];ctx.fillRect(0,0,1280,720)
+        ctx.fillStyle=['#ff00ff','#00ff00'][i]??'hsl('+i*47%360+' 90% 60%)';ctx.fillRect(0,0,1280,720)
         ctx.fillStyle='#000';ctx.font='bold 420px sans-serif';ctx.fillText(i+1,120,500)
       }
       paint();setInterval(paint,100)
@@ -66,7 +66,7 @@ export async function showCards(p){
     }
   })
   await p.click('#desk')
-  for(const i of [0,1]){
+  for(let i=0;i<await p.locator('.monitor').count();i++){
     const card='[data-screen="'+i+'"]'
     await p.click(card+' .source')
     await p.waitForSelector(card+'[data-mode=preview]')

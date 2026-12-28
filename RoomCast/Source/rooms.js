@@ -1,9 +1,10 @@
-// The room standard. A shared room is one GLB with a seat and two screens
+// The room standard. A shared room is one GLB with a seat and any screens
 // marked by object name. See .claude/skills/roomcast-room/SKILL.md.
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {monitorKey} from './monitor-stream.js'
 
+export const maxScreens=16 // Also the limit in link.js, room-service.cjs and monitor-service.cjs.
 const V=(...p)=>new T.Vector3(...p)
 export class RoomError extends Error{}
 const reject=text=>{throw new RoomError(text)}
@@ -54,8 +55,13 @@ export async function readRoom(data){
   // The loader renames duplicates. userData keeps the name from the file.
   const named={}
   scene.traverse(o=>{if(o.userData.name)named[o.userData.name]??=o})
-  const missing=['RoomCast_Seat','RoomCast_Screen_1','RoomCast_Screen_2'].filter(n=>!named[n])
-  if(missing.length)reject('This room has no '+missing.join(', ')+'. Mark the seat and both screens, then export it again.')
+  const panels=Object.keys(named).filter(n=>n.startsWith('RoomCast_Screen')).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+  const missing=['RoomCast_Seat',...(panels.length?[]:['RoomCast_Screen_1'])].filter(n=>!named[n])
+  if(missing.length)reject('This room has no '+missing.join(', ')+'. Mark the seat and at least one screen, then export it again.')
+  // A gap or a copy such as RoomCast_Screen_1.001 would otherwise be a silently wrong screen.
+  const odd=panels.find((n,i)=>n!=='RoomCast_Screen_'+(i+1))
+  if(odd)reject(odd+' is out of order. Name the screens RoomCast_Screen_1, RoomCast_Screen_2 and so on.')
+  if(panels.length>maxScreens)reject('This room has '+panels.length+' screens. RoomCast can show up to '+maxScreens+'.')
   // Move the room so its seat lands under the avatar, facing the desk.
   scene.updateMatrixWorld(true)
   const seat=V().setFromMatrixPosition(named.RoomCast_Seat.matrixWorld)
@@ -65,7 +71,7 @@ export async function readRoom(data){
   turn.rotation.y=-Math.atan2(-ahead.x,-ahead.z)
   turn.add(scene);root.add(turn)
   root.updateMatrixWorld(true)
-  const screens=[1,2].map(i=>screen(named['RoomCast_Screen_'+i],'RoomCast_Screen_'+i))
+  const screens=panels.map(name=>screen(named[name],name))
   const cameras={},lights=[],wallpaper=new Set(),materials=new Map()
   for(const [name,node] of Object.entries(named)){
     const view=/^RoomCast_Camera_([a-z]+)$/.exec(name)?.[1]
@@ -75,7 +81,7 @@ export async function readRoom(data){
       o.matrixWorld.decompose(camera.position,camera.quaternion,V())
     })
   }
-  for(const i of [1,2])named['RoomCast_Screen_'+i].traverse(o=>{if(o.isMesh)wallpaper.add(o.material)})
+  for(const name of panels)named[name].traverse(o=>{if(o.isMesh)wallpaper.add(o.material)})
   root.traverse(o=>{
     if(o.isLight)lights.push(o)
     if(!o.isMesh)return

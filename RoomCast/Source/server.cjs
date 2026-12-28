@@ -15,10 +15,11 @@ const ticket=room?require('node:crypto').randomUUID():null
 // receives its own role key. A clean renderer cannot list, start or publish
 // displays, and a control page cannot upload pictures to the monitor route.
 const keys=room?{control:require('node:crypto').randomUUID(),clean:require('node:crypto').randomUUID()}:null
-const monitors=room?require('./monitor-service.cjs').createMonitorService(native):null
 const rooms=require('./room-service.cjs').createRoomService()
 // Both pages of one Equibop session must draw the same room.
 const sessionRoom=room?rooms.read().room:null
+// Only the bedroom ties the built-in display to its laptop.
+const monitors=room?require('./monitor-service.cjs').createMonitorService(native,{anySlot:!!sessionRoom}):null
 const service=room||process.argv.includes('--serve')
 let host,child,shutdown,connected=0
 function activity(res){
@@ -99,7 +100,7 @@ const server=createServer((req,res)=>{
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||
         req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='rooms'||
         room&&req.headers['x-roomcast-monitor']!==keys.control)return reject(403)
-    return rooms.handle(req,res)
+    return rooms.handle(req,res,sessionRoom??'')
   }
   if(!['GET','HEAD'].includes(req.method))return reject(403)
   if(service&&raw==='/presence'){res.writeHead(204);return res.end()}

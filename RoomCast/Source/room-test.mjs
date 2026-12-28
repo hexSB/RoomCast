@@ -66,7 +66,9 @@ try{
   const without=n=>q=>q.filter(x=>x.name!==n)
   const edit=(n,with_)=>q=>q.map(x=>x.name===n?{...x,...with_}:x)
   await refuse('no-seat',undefined,/no RoomCast_Seat/)
-  await refuse('one-screen',without('RoomCast_Screen_1'),/no RoomCast_Screen_1/)
+  await refuse('no-screen',q=>q.filter(x=>!x.name.startsWith('RoomCast_')),/no RoomCast_Screen_1/)
+  await refuse('gap',without('RoomCast_Screen_1'),/RoomCast_Screen_2 is out of order/)
+  await refuse('copy',edit('RoomCast_Screen_2',{name:'RoomCast_Screen_1.001'}),/1\.001 is out of order/)
   await refuse('backwards',edit('RoomCast_Screen_2',{yaw:180}),/faces away/)
   await refuse('flat',edit('RoomCast_Screen_2',{pitch:-90}),/lying flat/)
   await refuse('huge',edit('RoomCast_Screen_2',{size:[70,40]}),/Build the room in metres/)
@@ -109,8 +111,8 @@ try{
   assert.equal(await status('/rooms/import?name=text','x'.repeat(40)),415)
   assert.equal(await status('/rooms/use?name=missing'),404)
   assert.equal(await status('/rooms/display?slot=1&name=DELL'),204)
-  assert.equal(await status('/rooms/display?slot=2&name=DELL'),400)
-  assert.deepEqual(saved(),{room:'My room-',displays:['','DELL']})
+  assert.equal(await status('/rooms/display?slot=16&name=DELL'),400)
+  assert.deepEqual(saved(),{room:'My room-',displays:{'':['','DELL',...Array(14).fill('')]}})
   assert.deepEqual(fs.readdirSync(path.join(data,'Rooms')),['My room-.glb'])
   console.log('PASS request checks and names')
 
@@ -120,6 +122,29 @@ try{
   assert.equal(await p.inputValue('#room'),'My room-')
   assert.equal(await p.locator('.monitor strong').first().textContent(),'Screen 1')
   console.log('PASS the room is still there after closing RoomCast')
+
+  // One screen, then seven, each with its own source.
+  const only=n=>q=>[...q.filter(x=>!x.name.startsWith('RoomCast_')),...Array.from({length:n},(_,i)=>
+    ({name:'RoomCast_Screen_'+(i+1),at:[(i-(n-1)/2)*.4,1.1,-.85],size:[.36,.22],color:[.1,.1,.1]}))]
+  // For monitor-tests/many-screens.cjs, which needs Electron.
+  fs.copyFileSync(room('screens-6',only(6)),'readouts/screens-6.glb')
+  for(const n of [1,7]){
+    assert.equal(await importRoom(p,room('screens-'+n,only(n))),undefined)
+    assert.equal(await p.locator('.monitor').count(),n)
+    await showCards(p)
+    assert.equal(await p.innerText('#liveCount'),n+' live')
+    await p.click('#prefs');await p.setChecked('#darkRoom',true);await p.click('#dismiss')
+    for(const name of ['front','head','orbit','wide'])await view(p,name)
+    await p.click('#desk')
+    await p.screenshot({path:'readouts/screens-'+n+'.png'})
+    await p.keyboard.press('Shift+Escape')
+    assert(await p.isHidden('#liveCount'))
+  }
+  await p.click('#prefs')
+  await p.evaluate(()=>{window.beforeImport=true})
+  await p.selectOption('#room','My room-')
+  await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready)
+  console.log('PASS rooms with one and seven screens')
 
   // The paired Equibop pages, with generated displays in place of real ones.
   async function equibop(check){
@@ -149,11 +174,13 @@ try{
     for(const i of [0,1]){
       await mode(p,i,'idle')
       await p.click('[data-screen="'+i+'"] .source')
-      await p.click('.displayOption')
+      await p.click('.displayOption >> nth=0')
       await mode(p,i,'preview')
     }
   })
-  assert(saved().displays.every(Boolean))
+  // The external display may go on any screen of an imported room.
+  assert.deepEqual(saved().displays['My room-'].slice(0,3),['External · Test','External · Test',''])
+  assert.equal(saved().displays[''][1],'DELL')
   await equibop(async p=>{
     for(const i of [0,1])await mode(p,i,'preview')
     assert(await p.isHidden('#liveCount'))
@@ -161,8 +188,7 @@ try{
     await p.click('[data-screen="0"] .remove')
     await mode(p,0,'idle')
   })
-  assert.equal(saved().displays[0],'')
-  assert(saved().displays[1])
+  assert.deepEqual(saved().displays['My room-'].slice(0,2),['','External · Test'])
   console.log('PASS Equibop draws the same room and reopens displays as private previews only')
 
   fs.writeFileSync(path.join(data,'Rooms','My room-.glb'),'glTF damaged')

@@ -14,7 +14,7 @@ Follow the matching steps for the [Equibop plugin](RoomCast/Quick%20start.md#in-
 
 ## Use your own room
 
-Choose **Settings → Import a room** and pick a `.glb` made for RoomCast. Both monitors are already mapped in the file and RoomCast remembers the room. Send the same file to anyone who wants to use it. The [roomcast-room skill](.claude/skills/roomcast-room/SKILL.md) holds the standard and lets Claude Code build a room from an image. See [custom rooms](RoomCast/Quick%20start.md#custom-rooms).
+Choose **Settings → Import a room** and pick a `.glb` made for RoomCast. The monitors, from one to 16, are already mapped in the file and RoomCast remembers the room. Send the same file to anyone who wants to use it. The [roomcast-room skill](.claude/skills/roomcast-room/SKILL.md) holds the standard and lets Claude Code build a room from an image. See [custom rooms](RoomCast/Quick%20start.md#custom-rooms).
 
 **Source only.** Packaging the app requires an existing RoomCast export with the baked scene and tracking files. Those assets are excluded from this repository.
 

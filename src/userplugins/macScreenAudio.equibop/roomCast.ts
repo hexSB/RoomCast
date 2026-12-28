@@ -72,6 +72,8 @@ export function prepareRoomCast(owner: WebFrameMain, onEnd: () => void) {
             !("port" in data) || typeof data.port !== "number" || !Number.isInteger(data.port) || data.port < 1024 || data.port > 65535 ||
             !("ticket" in data) || typeof data.ticket !== "string" || !/^[0-9a-f-]{36}$/.test(data.ticket)) return close();
         const { ticket } = data;
+        // Every shown screen holds two open streams. Chromium allows six per host.
+        app.commandLine.appendSwitch("ignore-connections-limit", "127.0.0.1");
         origin = "http://127.0.0.1:" + data.port;
         const local = session.fromPartition("roomcast-" + ticket, { cache: false });
         const controlUrl = origin + "/control";

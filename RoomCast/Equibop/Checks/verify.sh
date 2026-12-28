@@ -23,4 +23,6 @@ cp "$here/session.cjs" "$here/preload.cjs" "$scratch/"
 cp "$S/monitor-tests/"{equibop,quality}.cjs "$scratch/"
 cd "$scratch"
 "$electron" --no-first-run --disable-background-networking --disable-sync --disable-extensions "$scratch/session.cjs"
+# Written by Source/room-test.mjs.
+"$electron" "$S/monitor-tests/many-screens.cjs" "$S/readouts/screens-6.glb"
 cp ./*.png ./Receiver*.json "$here/../Proof/"

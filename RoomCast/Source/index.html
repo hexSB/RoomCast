@@ -26,7 +26,7 @@
   <div class="brand"><img src="mark.svg" alt="">RoomCast</div>
   <div id="status" role="status" data-state="idle"><span></span><b id="statusText">Camera off</b></div>
   <div class="spacer"></div>
-  <button id="stopScreens" hidden title="Disconnect both screens (Shift + Esc)" aria-label="Stop screens"><svg><use href="#stop"/></svg><span>Stop screens</span></button>
+  <button id="stopScreens" hidden title="Disconnect all screens (Shift + Esc)" aria-label="Stop screens"><svg><use href="#stop"/></svg><span>Stop screens</span></button>
   <button id="desk" title="Desk setup" aria-label="Desk setup" aria-expanded="false" aria-controls="deskPanel"><svg><use href="#screens"/></svg><span>Desk setup</span><b id="liveCount" hidden></b></button>
   <button class="icon" id="prefs" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="panel"><svg><use href="#sliders"/></svg></button>
   <button id="popout" title="Open a window to screen share"><svg><use href="#pop"/></svg><span>Open call window</span></button>
@@ -114,7 +114,7 @@
     <div id="displayList" role="group" aria-label="Available displays" hidden></div>
     <p id="deskHelp" role="status">Choose a single window to keep notifications and RoomCast itself out of view.</p>
   </section>
-  <p class="keys">Shift + Esc disconnects both screens</p>
+  <p class="keys">Shift + Esc disconnects all screens</p>
 </aside>
 <noscript>RoomCast needs JavaScript to draw the room.</noscript>
 </body></html>

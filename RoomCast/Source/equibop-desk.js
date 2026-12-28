@@ -8,7 +8,7 @@ const failure={
   5:'The display stopped or changed. Choose it again to preview.',
   6:'Display paused. Its image has been removed. Choose it again to resume.'
 }
-export function setupEquibopDesk(input,hint){
+export function setupEquibopDesk(input,hint,custom){
   const disconnectActivity=connectActivity(input,hint)
   const help=id('deskHelp'),chooser=id('displayList')
   const note=text=>{
@@ -22,6 +22,8 @@ export function setupEquibopDesk(input,hint){
     label:card.querySelector('strong').textContent,sourceName:'',feed:null,busy:false
   }))
   let listing=null
+  // The bedroom's laptop always shows the built-in display. Imported rooms have no such rule.
+  const fits=(display,s)=>custom||display.builtIn===(s.index===0)
   function update(){
     const count=input.screens.filter(Boolean).length
     const connected=slots.filter(s=>s.feed).length
@@ -97,11 +99,11 @@ export function setupEquibopDesk(input,hint){
     try{
       const r=await monitorRequest('list',pending.signal)
       if(!r.ok)throw r.status
-      const displays=(await r.json()).filter(d=>d.builtIn===(s.index===0))
+      const displays=(await r.json()).filter(d=>fits(d,s))
       if(pending!==listing)return
       if(!displays.length){
         cancelList()
-        note(s.index===0?'No built-in display available. Open the laptop and try again.':'Connect an external display to use the center monitor.')
+        note(custom?'No display available. Connect or wake one and try again.':s.index===0?'No built-in display available. Open the laptop and try again.':'Connect an external display to use the center monitor.')
         return
       }
       for(const d of displays){
@@ -161,9 +163,14 @@ export function setupEquibopDesk(input,hint){
     if(!r.ok)return
     const displays=await r.json()
     if(listing)return
+    const used=new Set()
     for(const s of slots){
-      const display=displays.find(d=>d.name===names[s.index]&&d.builtIn===(s.index===0))
-      if(display&&!s.feed)preview(s,display)
+      // Two identical monitors share a name, so give each screen its own first.
+      const same=displays.filter(d=>d.name===names[s.index]&&fits(d,s))
+      const display=same.find(d=>!used.has(d.id))??same[0]
+      if(!display||s.feed)continue
+      used.add(display.id)
+      preview(s,display)
     }
   }
   reconnect().catch(console.error)

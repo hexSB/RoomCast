@@ -36,13 +36,13 @@ An ordinary **Screens & windows** share can expose everything in its source. If 
 
 ## Custom rooms
 
-1. Open **Settings → Import a room → Import…** and choose a `.glb` made for RoomCast. Its seat and both monitors are placed automatically. RoomCast explains what is wrong if the file does not follow the standard.
+1. Open **Settings → Import a room → Import…** and choose a `.glb` made for RoomCast. Its seat and monitors are placed automatically. A room can have one to 16 screens. RoomCast explains what is wrong if the file does not follow the standard.
 2. The room opens by itself next time, in the standalone studio and in Equibop. Switch rooms or return to **Bedroom** under **Settings → Room**. In Equibop, a new choice applies the next time you open RoomCast.
 3. To share a room, send its `.glb`. The other person imports it the same way. Importing a file with the same name replaces the earlier version.
 
 To make a room from a picture, open this repository in Claude Code, attach the picture and ask for a RoomCast room. The [roomcast-room skill](../.claude/skills/roomcast-room/SKILL.md) has the measurements, a starter room and a checker. Imported rooms are drawn live in 3D. The bedroom uses prerendered pictures, so its lighting is more detailed.
 
-In a custom room, **Desk setup** calls the monitors **Screen 1** and **Screen 2**. In Equibop these take the built-in and the external display.
+In a custom room, **Desk setup** lists every monitor as **Screen 1**, **Screen 2** and so on. In Equibop any display can go on any of them, and the choice is remembered for each room. More than two live screens in Equibop need the current plugin build. Each live screen adds work for your computer.
 
 Rooms are copied to `~/Library/Application Support/RoomCast/Rooms` on a Mac and `%LOCALAPPDATA%\RoomCast\Rooms` on Windows. Delete a file there to remove a room.
 

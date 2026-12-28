@@ -17,8 +17,13 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
     try{saved=JSON.parse(fs.readFileSync(settings,'utf8'))}catch{}
     return {
       room:typeof saved?.room==='string'&&exists(saved.room)?saved.room:'',
-      displays:[0,1].map(i=>typeof saved?.displays?.[i]==='string'?saved.displays[i]:'')
+      // Display names by room, then by screen. The bedroom's name is empty.
+      displays:saved?.displays&&typeof saved.displays==='object'?saved.displays:{}
     }
+  }
+  function chosen(room){
+    const names=read().displays[room]
+    return Array.from({length:16},(_,i)=>typeof names?.[i]==='string'?names[i]:'')
   }
   function save(change){
     const next=settings+'.'+randomUUID()
@@ -54,21 +59,21 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
     save({room:name})
     return 204
   }
-  async function handle(req,res){
+  async function handle(req,res,room){
     const url=new URL(req.url,'http://local'),name=url.searchParams.get('name')??''
     let status=404,body
     try{
       if(url.pathname==='/rooms/list'){
         status=200
-        body=JSON.stringify({...read(),rooms:list()})
+        body=JSON.stringify({room:read().room,displays:chosen(room),rooms:list()})
       }else if(url.pathname==='/rooms/use'){
         if(!name||exists(name)){save({room:name});status=204}
       }else if(url.pathname==='/rooms/import')status=await add(req,name)
       else if(url.pathname==='/rooms/display'){
         const slot=url.searchParams.get('slot')
         status=400
-        if((slot==='0'||slot==='1')&&name.length<=256){
-          save({displays:read().displays.with(Number(slot),name)})
+        if(/^([0-9]|1[0-5])$/.test(slot)&&name.length<=256){
+          save({displays:{...read().displays,[room]:chosen(room).with(Number(slot),name)}})
           status=204
         }
       }

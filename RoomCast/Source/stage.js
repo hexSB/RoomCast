@@ -314,10 +314,9 @@ export async function makeRenderer(canvas,strict=true){
   const displays=custom?custom.screens.map(({group,w,h})=>makeDisplay(scene,group,w,h)):
     [makeDisplay(scene,laptopPanel(),.34,.21),makeDisplay(scene,desktopPanel(-.065,.803,4),.584,.3285)]
   const power=custom?custom.screens.map(({w,h})=>Math.min(4,8.4*w*h)):[.56,1.62]
-  const meters=[monitorLight(scene,displays[0].group,power[0],0x395380),
-    monitorLight(scene,displays[1].group,power[1],0xa480a6)]
+  const meters=displays.map(({group},i)=>monitorLight(scene,group,power[i],i%2?0xa480a6:0x395380))
   const blocker=contact?.children[0],depthOnly=blocker?.material
-  const shaded=nightDesk(meters)
+  const shaded=nightDesk(custom?[]:meters)
   let camera, view='front', sequence=0, cutaway=null, pending=null
   const orbitBackground=new T.Color(0x0c1320)
   const textures=new Map()
@@ -425,7 +424,7 @@ export async function makeRenderer(canvas,strict=true){
     }
     render(frame.pose,frame.mouse,frame.t,frame.dt,screens,frame.darkRoom)
   }
-  return {scene,change,quality,render,present,custom:!!custom,problem,get camera(){return camera},get view(){return view}}
+  return {scene,change,quality,render,present,custom:custom?.screens.length??0,problem,get camera(){return camera},get view(){return view}}
 }
 
 export async function makeStage(canvas,publish=null){
@@ -435,7 +434,7 @@ export async function makeStage(canvas,publish=null){
   let last=started, waving=-Infinity, controls=null
   let tilt=0
   const input={pose:null,demo:true,amount:1,turn:1.6,smoothing:.62,comfort:true,tilt:0,holdView:false,
-    darkRoom:false,desk:null,screens:[null,null]}
+    darkRoom:false,desk:null,screens:Array(room.custom||2).fill(null)}
   async function change(name){
     if(!await room.change(name))return false
     controls?.dispose();controls=null

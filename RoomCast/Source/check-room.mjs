@@ -15,7 +15,7 @@ try{
     await p.locator('#render').screenshot({path:dir+'/'+name+'.png'})
   }
   if(errors.length)throw Error(errors.join('\n'))
-  console.log('PASS room imported, both screens mapped. Look at every picture in '+dir)
+  console.log('PASS room imported, every screen mapped. Look at every picture in '+dir)
 }catch(e){
   console.error('FAIL '+e.message)
   process.exitCode=1

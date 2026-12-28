@@ -1,10 +1,11 @@
 // Same-origin, session-local transport. Only a post-animation snapshot crosses
-// this boundary. Two numeric IDs refer to independently authorized native
+// this boundary. Numeric IDs refer to independently authorized native
 // monitor feeds. No browser surface or video frame can enter this packet.
 const views=['front','face','across','keys','wide','room','orbit','head']
 const widths=[1280,1920,2560,3840]
 const fields=['yaw','pitch','roll','leanX','leanZ','mouth','smile','blinkL','blinkR','brow']
 const packetLength=94
+const maxScreens=16 // The first two feed IDs are at 68/69. Any others follow the pose.
 const invalid=()=>{throw Error('Invalid RoomCast scene state')}
 
 export function encodeScene(seq,{view,width,t,dt,camera,mouse,pose,feeds,darkRoom}){
@@ -32,7 +33,7 @@ export function encodeScene(seq,{view,width,t,dt,camera,mouse,pose,feeds,darkRoo
     if(h?.rotation && h.rotation.length!==4)invalid()
     data.push(...(h?.rotation??[0,0,0,0]))
   }
-  data.push(pose.gazeYaw??0,pose.gazePitch??0,pose.torsoYaw??pose.yaw)
+  data.push(pose.gazeYaw??0,pose.gazePitch??0,pose.torsoYaw??pose.yaw,...(feeds?.slice(2)??[]))
   if(!data.every(Number.isFinite))invalid()
   const packet=new Float64Array(data)
   decodeScene(packet) // Check the same allowed values on each side.
@@ -40,8 +41,8 @@ export function encodeScene(seq,{view,width,t,dt,camera,mouse,pose,feeds,darkRoo
 }
 
 export function decodeScene(packet){
-  if(!(packet instanceof Float64Array) || packet.length!==packetLength ||
-     !(packet.buffer instanceof ArrayBuffer) || packet.buffer.byteLength!==packetLength*8)invalid()
+  if(!(packet instanceof Float64Array) || packet.length<packetLength || packet.length>packetLength+maxScreens-2 ||
+     !(packet.buffer instanceof ArrayBuffer) || packet.buffer.byteLength!==packet.length*8)invalid()
   let i=0
   const read=(min,max)=>{
     const n=packet[i++]
@@ -98,7 +99,9 @@ export function decodeScene(packet){
   pose.gazeYaw=read(-.28,.28)
   pose.gazePitch=read(-.18,.18)
   pose.torsoYaw=read(-1.1,1.1)
-  if(!Number.isInteger(darkRoom)||!feeds.every(Number.isInteger)||(feeds[0]&&feeds[0]===feeds[1])||i!==packet.length)invalid()
+  while(i<packet.length)feeds.push(read(0,0xffffffff))
+  const used=feeds.filter(Boolean)
+  if(!Number.isInteger(darkRoom)||!feeds.every(Number.isInteger)||new Set(used).size!==used.length)invalid()
   return {seq,view,width,t,dt,position,rotation,mouse,pose,feeds,darkRoom:!!darkRoom}
 }
 

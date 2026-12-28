@@ -259,9 +259,12 @@ function applySettings(){
 function bind(){
   if(stage.custom){
     id('deskPanel').querySelector('section p').textContent=link?
-      'The built-in display goes on screen 1 and the external display on screen 2. Only Show makes a preview visible to viewers.':
-      'Choose a source for either screen. Show makes it visible to viewers.'
-    document.querySelectorAll('.monitor').forEach((card,i)=>{
+      'Choose a display for any screen. Only Show makes a preview visible to viewers.':
+      'Choose a source for any screen. Show makes it visible to viewers.'
+    const list=document.querySelector('.monitors'),card=list.firstElementChild
+    list.replaceChildren(...Array.from({length:stage.custom},()=>card.cloneNode(true)))
+    ;[...list.children].forEach((card,i)=>{
+      card.dataset.screen=i
       card.querySelector('strong').textContent='Screen '+(i+1)
       card.querySelector('.remove').setAttribute('aria-label','Disconnect screen '+(i+1))
     })
@@ -270,7 +273,7 @@ function bind(){
   if(stage.problem)hint(stage.problem,12000)
   if(link){
     window.roomCastPreview=visible=>{preview=visible}
-    desk=setupEquibopDesk(stage.input,hint)
+    desk=setupEquibopDesk(stage.input,hint,!!stage.custom)
   }else{
     desk=setupDesk(stage.input,hint)
     window.stopRoomCastScreens=desk.stopScreens
