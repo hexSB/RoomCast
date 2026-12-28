@@ -8,7 +8,7 @@ RoomCast shares a 3D room with a tracked avatar and live displays in Discord.
 | --- | --- | --- | --- |
 | **1. Equibop plugin** | Equibop on Mac | The custom Equibop build and RoomCast.app | A screen share, with optional system audio |
 | **2. Mac app** | Normal Discord and other video apps | RoomCast.app, Google Chrome, Homebrew Node.js and OBS installed. OBS never needs to be open | Your camera |
-| **3. Windows app** | Normal Discord and other video apps | RoomCast-Setup.exe only | Your camera |
+| **3. Windows app** | Normal Discord and other video apps | [RoomCast-Setup.exe](https://github.com/hexSB/RoomCast/releases/latest/download/RoomCast-Setup.exe) only | Your camera |
 
 Follow the matching steps for the [Equibop plugin](RoomCast/Quick%20start.md#in-equibop), [Mac app](RoomCast/Quick%20start.md#use-roomcast-as-your-camera-in-discord) or [Windows app](RoomCast/Quick%20start.md#on-windows). The Mac app sends through OBS's camera because macOS only loads cameras signed with a paid Apple account. Windows includes its own **RoomCast Camera**.
 

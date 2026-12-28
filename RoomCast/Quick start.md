@@ -6,7 +6,7 @@ Pick one of three setups. To build them yourself, see the [build instructions](.
 | --- | --- | --- | --- |
 | **1. Equibop plugin** | Equibop on Mac | The custom Equibop build and RoomCast.app | A screen share, with optional system audio |
 | **2. Mac app** | Normal Discord and other video apps | RoomCast.app, Google Chrome, Homebrew Node.js and OBS installed. OBS never needs to be open | Your camera |
-| **3. Windows app** | Normal Discord and other video apps | RoomCast-Setup.exe only | Your camera |
+| **3. Windows app** | Normal Discord and other video apps | [RoomCast-Setup.exe](https://github.com/hexSB/RoomCast/releases/latest/download/RoomCast-Setup.exe) only | Your camera |
 
 Steps: [Equibop plugin](#in-equibop), [Mac app](#use-roomcast-as-your-camera-in-discord) or [Windows app](#on-windows).
 
