@@ -1,5 +1,5 @@
 // A session owns the camera and inference worker. Nothing starts until start().
-const roomCamera = device => /^OBS Virtual Camera/.test(device?.label);
+const roomCamera = device => /^(OBS Virtual|RoomCast) Camera/.test(device?.label);
 async function listDevices() {
   const devices = await navigator.mediaDevices?.enumerateDevices?.();
   return devices?.filter(device => device.kind === 'videoinput' && !roomCamera(device)) || [];

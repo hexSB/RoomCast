@@ -6,18 +6,19 @@ const {spawn}=require('node:child_process')
 const studio=path.join(__dirname,'Studio')
 const types={'.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.html':'text/html; charset=utf-8','.glb':'model/gltf-binary','.wasm':'application/wasm','.webp':'image/webp','.bin':'application/octet-stream','.task':'application/octet-stream','.json':'application/json','.txt':'text/plain'}
 const name='127.0.0.1'
+const windows=process.platform==='win32'
+const native=windows?path.join(__dirname,'RoomCast.exe'):path.join(__dirname,'..','MacOS','RoomCast')
 const room=process.argv.includes('--equibop')
 const ticket=room?require('node:crypto').randomUUID():null
 // The browser process adds the session ticket. Each top-level page also
 // receives its own role key. A clean renderer cannot list, start or publish
 // displays, and a control page cannot upload pictures to the monitor route.
 const keys=room?{control:require('node:crypto').randomUUID(),clean:require('node:crypto').randomUUID()}:null
-const monitors=room?require('./monitor-service.cjs').createMonitorService(path.join(__dirname,'..','MacOS','RoomCast')):null
+const monitors=room?require('./monitor-service.cjs').createMonitorService(native):null
 const service=room||process.argv.includes('--serve')
 let host,child,shutdown,connected=0
 function activity(res){
-  const executable=path.join(__dirname,'..','MacOS','RoomCast')
-  const feed=spawn(executable,['--desk-activity'],{stdio:['ignore','pipe','ignore']})
+  const feed=spawn(native,['--desk-activity'],{stdio:['ignore','pipe','ignore']})
   res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'})
   res.once('close',()=>{if(feed.exitCode===null)feed.kill()})
   feed.once('error',()=>res.end())
@@ -27,7 +28,7 @@ function activity(res){
 let camera
 function openCamera(res){
   if(camera){res.writeHead(409);return res.end()}
-  const feed=camera=spawn(path.join(__dirname,'..','MacOS','RoomCast'),['--camera'],{stdio:['pipe','pipe','ignore']})
+  const feed=camera=spawn(native,['--camera'],{stdio:['pipe','pipe','ignore']})
   res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'})
   const ended=()=>{if(camera===feed)camera=null;res.end()}
   res.once('close',()=>feed.stdin.end())
@@ -86,7 +87,7 @@ const server=createServer((req,res)=>{
         req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='camera')return reject(403)
     if(raw==='/camera')return openCamera(res)
     if(raw==='/camera/frame')return cameraFrame(req,res)
-    if(raw!=='/camera/setup')return reject(404)
+    if(windows||raw!=='/camera/setup')return reject(404)
     spawn('/usr/bin/open',[fs.existsSync('/Applications/OBS.app')?obsPages.settings:obsPages.download],{stdio:'ignore'}).on('error',()=>{})
     return reject(204)
   }
@@ -147,9 +148,15 @@ function open(){
   const root='http://'+host+'/'
   if(room){process.stdout.write(JSON.stringify({port:server.address().port,ticket})+'\n');return}
   if(service){console.log(root);return}
-  const profile=path.join(os.homedir(),'Library','Application Support','RoomCast','Browser')
-  const chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  child=spawn(chrome,[
+  const profile=windows?path.join(process.env.LOCALAPPDATA,'RoomCast','Browser'):
+    path.join(os.homedir(),'Library','Application Support','RoomCast','Browser')
+  // Edge comes with Windows, so nothing else has to be installed.
+  const browser=windows?[
+    [process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe'],
+    [process.env.ProgramFiles,'Microsoft/Edge/Application/msedge.exe'],
+    [process.env.ProgramFiles,'Google/Chrome/Application/chrome.exe']
+  ].map(p=>path.join(...p)).find(fs.existsSync)??'msedge.exe':'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  child=spawn(browser,[
     '--user-data-dir='+profile,'--no-first-run','--no-default-browser-check',
     '--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',
     '--disable-background-timer-throttling','--disable-background-networking',

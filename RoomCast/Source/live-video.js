@@ -59,7 +59,7 @@ export function makeVideo(canvas,onState){
           }
           if(run!==r)return
           const state=text.trim()
-          if(state!=='approve'&&state!=='install')return stop(state==='denied'?state:'failed')
+          if(state!=='approve'&&state!=='install')return stop(state==='denied'||state==='missing'?state:'failed')
           onState(state)
         }else if(response.status!==409||++r.busy>4)return stop('failed')
         await new Promise(done=>setTimeout(done,1500))

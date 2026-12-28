@@ -5,6 +5,7 @@ import {setupEquibopDesk} from './equibop-desk.js'
 import {controllerLink} from './link.js'
 import {makeVideo} from './live-video.js'
 const id=k=>document.getElementById(k)
+const cameraName=navigator.userAgent.includes('Windows')?'RoomCast Camera':'OBS Virtual Camera'
 const canvas=id('render'), options=[...document.querySelectorAll('[data-view]')]
 const link=location.pathname==='/control'?controllerLink(canvas):null
 if(link){
@@ -176,12 +177,13 @@ const video=makeVideo(canvas,state=>{
   else if(state==='off'||setup)hint('')
   if(!live)videoTip=''
   if(live){
-    const tip='Video is on. In Discord, choose “OBS Virtual Camera” as your camera.'
+    const tip=`Video is on. In Discord, choose “${cameraName}” as your camera.`
     if(session!=='tracking')videoTip=tip
     if(!active())startCamera()
     else hint(tip,9000)
   }else if(state==='denied')hint('Allow RoomCast under System Settings → Privacy & Security → Camera, then try again.',9000)
-  else if(state==='failed')hint('Video stopped. If OBS or another RoomCast window is using the camera, stop it there and try again.',9000)
+  else if(state==='missing')hint('RoomCast Camera is missing. Run the RoomCast installer again.',9000)
+  else if(state==='failed')hint('Video stopped. If another app or RoomCast window is sending to the camera, stop it there and try again.',9000)
 })
 function stopCamera(){++cameraRequest;tracker.stop()}
 function toggleVideo(){
