@@ -235,7 +235,7 @@ static DWORD WINAPI track(void *) {
         if (message.message==TrackClose) { trackerClose(); open=false; }
         if (message.message==TrackOpen) {
             std::string error;
-            open=trackerOpen(beside(L"Studio\\tracker"),error);
+            open=trackerOpen(beside(L"Studio\\tracker"),message.lParam,error);
             error.erase(std::remove_if(error.begin(),error.end(),[](unsigned char c) { return c<32 || c>126 || c=='"' || c=='\\'; }),error.end());
             reply(open?"{\"type\":\"track-ready\"}":"{\"type\":\"track-error\",\"message\":\""+error+"\"}");
         }
@@ -246,14 +246,14 @@ static DWORD WINAPI track(void *) {
 }
 
 static void trackMessage(const wstring &type,const wstring &json) {
-    bool hands=!wcsncmp(field(json,L"hands"),L"true",4);
+    bool hands=!wcsncmp(field(json,L"hands"),L"true",4),gpu=!wcsncmp(field(json,L"gpu"),L"true",4);
     if (type==L"track-start") {
         static const wchar_t info[]=L"{\"name\":\"webcam\"}";
         if (webcamBuffer?!sendBuffer(webcamBuffer,info):!(webcam=share(WebcamSize,info,&webcamBuffer)))
             return post(L"{\"type\":\"track-error\",\"message\":\"Tracking could not start.\"}");
         if (!trackId) CloseHandle(CreateThread(nullptr,0,track,nullptr,0,&trackId));
         // A new thread needs a moment before it can take messages.
-        for (int i=0;i<1000 && !PostThreadMessageW(trackId,TrackOpen,hands,0);i++) Sleep(1);
+        for (int i=0;i<1000 && !PostThreadMessageW(trackId,TrackOpen,hands,gpu);i++) Sleep(1);
     } else if (type==L"track-hands") PostThreadMessageW(trackId,TrackHands,hands,0);
     else if (type==L"track-frame") {
         double width=number(json,L"width"),height=number(json,L"height");

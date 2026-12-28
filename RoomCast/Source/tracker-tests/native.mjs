@@ -5,6 +5,7 @@ import {build} from 'esbuild'
 
 const {outputFiles}=await build({entryPoints:['tracking.js'],bundle:true,globalName:'api',write:false})
 let now=0,shared,receive,waiting,queue=[],closed=0,removed=0,smallBuffer=false
+let refused=0
 const sent=[],events=[],poses=[],pixels=new ArrayBuffer(640*480*4)
 const settle=()=>new Promise(resolve=>setImmediate(resolve))
 const track={stop(){},onended:null}
@@ -38,7 +39,7 @@ const context={URL,DOMException,MediaStreamTrackProcessor,window,performance:{no
   navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[track],getVideoTracks:()=>[track]})}},
   document:{createElement:()=>({pause(){}})}}
 runInNewContext(outputFiles[0].text,context)
-const tracker=context.api.createTracker({onStatus:(...a)=>events.push(a),onPose:pose=>poses.push(pose)})
+const tracker=context.api.createTracker({onStatus:(...a)=>events.push(a),onPose:pose=>poses.push(pose),onNoGPU:()=>refused++})
 const reply=async data=>{receive({data});await settle()}
 const face=yaw=>({faceLandmarks:[{10:{x:.5,y:.25,z:0},152:{x:.5,y:.75,z:0},234:{x:.35,y:.5,z:0},454:{x:.65,y:.5,z:0}}],
   facialTransformationMatrixes:[{data:[Math.cos(yaw),0,-Math.sin(yaw),0,0,1,0,0,Math.sin(yaw),0,Math.cos(yaw),0,0,0,-60,1]}],
@@ -83,6 +84,13 @@ assert.equal(frames().length-before,30)
 before=frames().length
 for(let i=0;i<30;i++){await frame(1400+i*1000/30+(i%2?-5:5));await result(Math.round(now))}
 assert.equal(frames().length-before,30)
+
+tracker.setGPU(true)
+assert.deepEqual({...sent.at(-1)},{type:'track-start',hands:true,gpu:true},'the switch works while tracking')
+await reply({type:'track-ready'})
+for(const at of [2433,2467]){await frame(at);await result(at,.3)}
+assert.ok(Math.abs(poses.at(-1).yaw)<1e-6,'switching keeps the center')
+assert.equal(refused,1,'say once that the processor took over')
 
 tracker.setHands(false)
 assert.deepEqual({...sent.at(-1)},{type:'track-hands',hands:false})

@@ -75,7 +75,7 @@ static std::vector<char> read(const std::wstring &path) {
     return data;
 }
 
-bool trackerOpen(const std::wstring &folder,std::string &error) {
+bool trackerOpen(const std::wstring &folder,bool,std::string &error) {
     trackerClose();
     models=folder+L"\\";
     lastCheck=-INFINITY;
@@ -153,7 +153,7 @@ std::string trackerRun(const uint8_t *rgba,int width,int height,int64_t ms,bool 
     if (hands && !hand && !openHands()) return failed("Hand tracking could not start. Turn hands off and retry.");
     void *image=nullptr;
     if (imageCreate(Srgba,width,height,rgba,width*height*4,&image,nullptr)) return failed(Stopped);
-    std::string out="{\"type\":\"track-result\",\"now\":"+std::to_string(ms)+",\"width\":"+std::to_string(width)+",\"height\":"+std::to_string(height);
+    std::string out="{\"type\":\"track-result\",\"now\":"+std::to_string(ms)+",\"width\":"+std::to_string(width)+",\"height\":"+std::to_string(height)+",\"gpu\":false";
     FaceResult f{};
     bool ok=!faceDetect(face,image,nullptr,ms,&f,nullptr);
     if (ok) {

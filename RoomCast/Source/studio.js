@@ -100,7 +100,8 @@ function updateStatus(status,message){
     videoTip=''
   }
 }
-const tracker=createTracker({onStatus:updateStatus,onPose(pose){if(stage)stage.input.pose=pose}})
+const tracker=createTracker({onStatus:updateStatus,onPose(pose){if(stage)stage.input.pose=pose},
+  onNoGPU:()=>hint('This graphics card cannot run the tracking. The processor does it instead.',6200)})
 async function refreshDevices(){
   try{
     const devices=await tracker.listDevices(),el=id('device')
@@ -227,7 +228,7 @@ function tick(){
   timer=setTimeout(tick,Math.max(1,next-performance.now()-.6))
 }
 const viewSettings=['smoothing','turn','tilt','comfort']
-const saved=['hands','quality','amount','demo','darkRoom',...viewSettings]
+const saved=['hands','gpu','quality','amount','demo','darkRoom',...viewSettings]
 function restore(){
   for(const k of saved){
     const el=id(k)
@@ -252,6 +253,7 @@ function viewPreferences(){
 }
 function applySettings(){
   tracker.setHands(id('hands').checked)
+  tracker.setGPU(id('gpu').checked)
   stage.input.darkRoom=id('darkRoom').checked
   stage.input.amount=Number(id('amount').value)/100
   viewPreferences()
@@ -285,6 +287,8 @@ function bind(){
   id('dismiss').onclick=()=>toggleSettings(false)
   id('device').onchange=()=>{if(active())startCamera()}
   id('hands').onchange=e=>tracker.setHands(e.target.checked)
+  id('gpu').parentElement.hidden=!window.chrome?.webview
+  id('gpu').onchange=e=>tracker.setGPU(e.target.checked)
   id('darkRoom').onchange=e=>stage.input.darkRoom=e.target.checked
   id('amount').oninput=e=>stage.input.amount=Number(e.target.value)/100
   for(const k of viewSettings)id(k).oninput=viewPreferences

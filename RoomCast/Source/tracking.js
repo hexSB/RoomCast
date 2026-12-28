@@ -12,9 +12,11 @@ async function listDevices() {
   return devices?.filter(device => device.kind === 'videoinput' && !roomCamera(device)) || [];
 }
 
-export function createTracker({ onPose, onStatus }) {
+export function createTracker({ onPose, onStatus, onNoGPU }) {
   let session = null;
   let hands = true;
+  let gpu = false;
+  let told = false;
 
   function release(s) {
     session = null;
@@ -143,11 +145,15 @@ export function createTracker({ onPose, onStatus }) {
       // A stopped session can still have one result on its way.
       if (data?.type === 'track-result' && data.now === s.now) {
         s.done();
+        if (gpu && !data.gpu && !told) {
+          told = true;
+          onNoGPU();
+        }
         show(s, s.mapper.measure(data.face, data.hands, data.width, data.height, data.now));
       }
     };
     webview.addEventListener('message', s.receive);
-    webview.postMessage({ type: 'track-start', hands });
+    webview.postMessage({ type: 'track-start', hands, gpu });
   }
 
   // Read camera frames directly. While one is tracked only the newest is kept.
@@ -273,6 +279,12 @@ export function createTracker({ onPose, onStatus }) {
         session.mapper.clearHands();
         webview.postMessage({ type: 'track-hands', hands });
       }
+    },
+    // Starting again swaps the tracker under a running session. The center stays.
+    setGPU(enabled) {
+      gpu = !!enabled;
+      told = false;
+      if (session?.mapper) webview.postMessage({ type: 'track-start', hands, gpu });
     },
     listDevices,
   };
