@@ -106,6 +106,10 @@ async function run(clip,scenarios){
     for(const view of ['front','head'])if(scenarios.includes(view)){
       await p.click('[data-view='+view+']');await p.waitForSelector('[data-view='+view+'][aria-pressed=true]')
       await measure(clip.split('.')[0]+' '+view)
+      if(clip==='face.y4m'&&view==='front'){ // As during a call, with another window in use
+        await p.evaluate(()=>{document.hasFocus=()=>false});await measure('face front unfocused')
+        await p.evaluate(()=>{delete document.hasFocus})
+      }
     }
     assert.deepEqual(errors,[])
   }finally{await studio.close();await viewerHost.close()}

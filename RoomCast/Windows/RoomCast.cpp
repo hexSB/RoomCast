@@ -133,12 +133,19 @@ static const wchar_t *cameraOpen() {
     return L"live";
 }
 
+// A minimised page may rest, but shared screens freeze in a hidden one. So it stays awake while someone can see the room.
+static void showPages() {
+    if (studio.controller) studio.controller->put_IsVisible(!IsIconic(studio.handle) || frames || call.handle);
+    if (call.controller) call.controller->put_IsVisible(!IsIconic(call.handle));
+}
+
 static void cameraStart() {
     cameraStop();
     wstring state=cameraOpen();
     if (state!=L"live") cameraStop();
     post(L"{\"type\":\"camera-state\",\"state\":\""+state+L"\"}");
     if (frames) postWatch(watched());
+    showPages();
 }
 
 static void cameraFrame(int slot) {
@@ -270,7 +277,7 @@ static void receive(const wstring &json) {
     wstring type=*start?wstring(start+1,wcscspn(start+1,L"\"")):L"";
     if (type==L"camera-frame") cameraFrame((int)number(json,L"slot"));
     else if (type==L"camera-start") cameraStart();
-    else if (type==L"camera-stop") cameraStop();
+    else if (type==L"camera-stop") { cameraStop(); showPages(); }
     else if (type==L"desk-start") desk(true);
     else if (type==L"desk-stop") desk(false);
     else if (type==L"call-focus") focus(call.handle);
@@ -340,6 +347,7 @@ static bool attach(Window *window,ICoreWebView2Controller *controller) {
         paint->Release();
     }
     SendMessageW(window->handle,WM_SIZE,IsIconic(window->handle)?SIZE_MINIMIZED:SIZE_RESTORED,0);
+    if (GetFocus()==window->handle) SendMessageW(window->handle,WM_SETFOCUS,0,0); // The window had it before the page existed.
     auto web=window->web;
     EventRegistrationToken token;
     web->AddWebResourceRequestedFilter(L"*",COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
@@ -440,8 +448,8 @@ static LRESULT CALLBACK windowEvents(HWND handle,UINT message,WPARAM w,LPARAM l)
             RECT area;
             GetClientRect(handle,&area);
             if (w!=SIZE_MINIMIZED) window->controller->put_Bounds(area);
-            window->controller->put_IsVisible(w!=SIZE_MINIMIZED);
         }
+        showPages();
         break;
     case WM_MOVE:
         if (window->controller) window->controller->NotifyParentWindowPositionChanged();
@@ -468,6 +476,7 @@ static LRESULT CALLBACK windowEvents(HWND handle,UINT message,WPARAM w,LPARAM l)
         if (window->controller) { window->controller->Close(); window->controller->Release(); }
         if (window->web) window->web->Release();
         *window={};
+        showPages();
         break;
     }
     return DefWindowProcW(handle,message,w,l);

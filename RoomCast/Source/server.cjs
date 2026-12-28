@@ -6,8 +6,7 @@ const {spawn}=require('node:child_process')
 const studio=path.join(__dirname,'Studio')
 const types={'.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.html':'text/html; charset=utf-8','.glb':'model/gltf-binary','.wasm':'application/wasm','.webp':'image/webp','.bin':'application/octet-stream','.task':'application/octet-stream','.json':'application/json','.txt':'text/plain'}
 const name='127.0.0.1'
-const windows=process.platform==='win32'
-const native=windows?path.join(__dirname,'RoomCast.exe'):path.join(__dirname,'..','MacOS','RoomCast')
+const native=path.join(__dirname,'..','MacOS','RoomCast')
 const room=process.argv.includes('--equibop')
 const ticket=room?require('node:crypto').randomUUID():null
 // The browser process adds the session ticket. Each top-level page also
@@ -87,7 +86,7 @@ const server=createServer((req,res)=>{
         req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='camera')return reject(403)
     if(raw==='/camera')return openCamera(res)
     if(raw==='/camera/frame')return cameraFrame(req,res)
-    if(windows||raw!=='/camera/setup')return reject(404)
+    if(raw!=='/camera/setup')return reject(404)
     spawn('/usr/bin/open',[fs.existsSync('/Applications/OBS.app')?obsPages.settings:obsPages.download],{stdio:'ignore'}).on('error',()=>{})
     return reject(204)
   }
@@ -148,14 +147,8 @@ function open(){
   const root='http://'+host+'/'
   if(room){process.stdout.write(JSON.stringify({port:server.address().port,ticket})+'\n');return}
   if(service){console.log(root);return}
-  const profile=windows?path.join(process.env.LOCALAPPDATA,'RoomCast','Browser'):
-    path.join(os.homedir(),'Library','Application Support','RoomCast','Browser')
-  // Edge comes with Windows, so nothing else has to be installed.
-  const browser=windows?[
-    [process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe'],
-    [process.env.ProgramFiles,'Microsoft/Edge/Application/msedge.exe'],
-    [process.env.ProgramFiles,'Google/Chrome/Application/chrome.exe']
-  ].map(p=>path.join(...p)).find(fs.existsSync)??'msedge.exe':'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  const profile=path.join(os.homedir(),'Library','Application Support','RoomCast','Browser')
+  const browser='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   child=spawn(browser,[
     '--user-data-dir='+profile,'--no-first-run','--no-default-browser-check',
     '--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',
