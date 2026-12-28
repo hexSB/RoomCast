@@ -14,7 +14,8 @@ mediapipe 0.10.32 Python wheel instead.
 https://pypi.org/project/mediapipe/0.10.32/
 Wheel SHA-256 438d98977a4e1b0f88070ad16537a328912f847ce9debf236da047b0b483cbfd
 
-With "Track on graphics card" on, the Windows app runs the same models through
+With "Track on graphics card" on, the Mac app runs the same models through Metal
+(RoomCast/Source/tracker-net.mm) and the Windows app through
 DirectML, a part of Windows. RoomCast/Windows/tracker-gpu.cpp and
 tracker-net.cpp are its C++ port of the MediaPipe 0.10.32 steps around them,
 and of the picture sampling in OpenCV 4.13.0 (Apache License 2.0). It is built

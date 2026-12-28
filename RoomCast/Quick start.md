@@ -69,6 +69,8 @@ This works with the normal Discord app and other apps that accept a webcam. No m
 3. Click **Open call window**. In the call application, share just the window named **RoomCast Live**. Keep the studio open. You can change the angle or settings without showing the controls.
 4. Click **Stop camera** to release the camera. Close the studio to close the output as well. If a call app already has exclusive camera access, turn its camera off while sharing the RoomCast window.
 
+Tracking runs on your Mac's graphics chip. To use the processor instead, turn off **Settings → Track on graphics card**. The camera restarts, so look straight ahead.
+
 The settings button at the top changes cameras, output resolution and movement sensitivity. 1080p targets up to 60 fps during tracking. For a lighter workload choose 720p at 30 fps and switch webcam hand tracking off. The studio also has 1440p and 4K modes. The video your friends receive depends on your window size and call service.
 
 ### Live monitor feeds in standalone mode

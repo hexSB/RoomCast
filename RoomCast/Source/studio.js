@@ -287,8 +287,10 @@ function bind(){
   id('dismiss').onclick=()=>toggleSettings(false)
   id('device').onchange=()=>{if(active())startCamera()}
   id('hands').onchange=e=>tracker.setHands(e.target.checked)
-  id('gpu').parentElement.hidden=!window.chrome?.webview
-  id('gpu').onchange=e=>tracker.setGPU(e.target.checked)
+  id('gpu').onchange=e=>{
+    tracker.setGPU(e.target.checked)
+    if(!window.chrome?.webview&&active())startCamera()
+  }
   id('darkRoom').onchange=e=>stage.input.darkRoom=e.target.checked
   id('amount').oninput=e=>stage.input.amount=Number(e.target.value)/100
   for(const k of viewSettings)id(k).oninput=viewPreferences
@@ -328,6 +330,7 @@ if(!link&&!window.chrome?.webview){
   window.addEventListener('pagehide',()=>connection.close())
 }
 async function boot(){
+  id('gpu').checked=!window.chrome?.webview // Mac chips are alike. Windows graphics cards differ, so it starts off there.
   if(!link)restore()
   stage=await makeStage(canvas,link?.publish)
   if(link?.closed)return

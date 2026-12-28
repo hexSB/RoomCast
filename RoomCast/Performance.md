@@ -46,6 +46,25 @@ Run [benchmark.mjs](Windows/benchmark.mjs) on Windows to repeat this. [webcam.mj
 
 ## Mac and Equibop
 
+### Tracking on the graphics chip
+
+The Mac and Equibop now run the face and hand models natively with Metal, using the same port of MediaPipe's steps as Windows. It is on by default because Equibop starts every session with the default settings and Mac chips are alike. **Settings → Track on graphics card** turns it off.
+
+| Scenario | CPU %, before → after | Tracked poses per second |
+| --- | ---: | ---: |
+| Face | 65 → 50 | 30 → 30 |
+| Face and both hands | 104 → 50 | 24 → 30 |
+
+CPU is a percentage of one core and covers Chrome, the server and the native helper. These are medians of three alternating 10-second runs of the standalone app on an M5 Pro with a synthetic webcam clip, a visible 60 fps preview and other programs open. Equibop runs the same code in Electron but its CPU was not measured. Memory varied too much between runs to compare.
+
+- **Accuracy.** Each model gives the same sum as TensorFlow Lite on a test pattern, and is refused otherwise. On five of seven clips the same faces, hands and left/right labels were found in every frame. In the clips with someone leaving the picture and with fast crossing hands one frame differed.
+- **Fallback.** Without the helper the page goes on with its own tracker, the same camera and a notice.
+- **Loopback.** Each picture is a request that carries its result back. An open stream used up the browser's six connections with two displays shared, and changing the view hung.
+- **Drawing.** Merging the avatar's draws read every texture for every pixel. That took 60% more graphics time per frame on Apple chips and delayed the tracker's start by up to 20 seconds. Each part now reads its own texture. Frame time and CPU match the old build, and 32 pictures differ from it by at most 1/255.
+- **Measuring.** Playwright records every upload, which made this route look three times as expensive in `benchmark.mjs`. The numbers above come from a plain Chrome.
+
+### Earlier work
+
 The optimized build keeps the same quality presets and removes work from both halves of an Equibop share. The measurements do not support a 100× application speedup. Tracked 1080p already runs near its configured 60 fps limit, so the useful measures are time to first preview, CPU use at the same frame rate, memory and tracking cadence.
 
 ## Second pass with both displays changing

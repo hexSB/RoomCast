@@ -27,7 +27,7 @@ From this directory, run `node benchmark.mjs` after packaging. Pass a path to an
 
 Use `node benchmark.mjs --displays [path-to-app]` to include two changing JPEG feeds, the Face angle and dark-room lighting. This mode runs the packaged server with the simulated display helper only. Generate the four local images first with `node monitor-tests/fixtures.mjs ../Equibop/Checks/Displays` if missing. The helper targets 15 frames per second per display. The reported jpegHz counts completed JPEG decodes across both feeds in the output page. These are distinct from scene updates and receiver video frames.
 
-Each scenario warms for one second and samples for four. FPS counts completed scene acknowledgements. Draws and triangles include shadow passes. CPU sums Chrome process time, with one fully occupied core equal to 100%. RSS sums process snapshots and can double-count shared pages. These measures exclude the native display helper and call encoder. Use the separate Equibop receiver check for delivered resolution, frame drops and privacy.
+Each scenario warms for one second and samples for four. FPS counts completed scene acknowledgements. Draws and triangles include shadow passes. CPU sums Chrome process time, with one fully occupied core equal to 100%. RSS sums process snapshots and can double-count shared pages. CPU and RSS include the server and its native helpers. These measures exclude the call encoder. Playwright records every upload, so CPU with native tracking reads far too high here. Turn off Track on graphics card or measure in a plain Chrome. Use the separate Equibop receiver check for delivered resolution, frame drops and privacy.
 
 ## Desk implementation
 

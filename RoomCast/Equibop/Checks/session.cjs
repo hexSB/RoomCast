@@ -154,6 +154,9 @@ async function run(){
  const status=await js(control,"document.getElementById('status').dataset.state")
  console.log('Synthetic face status',status)
  assert.equal(status,'tracking')
+ const helpers=()=>require('child_process').execFileSync('ps',['-Ao','command='],{encoding:'utf8',maxBuffer:1e8}).split('\n').filter(l=>l===path.resolve(process.env.TEST_RC_RESOURCES,'../MacOS/RoomCast')+' --track').length
+ assert.equal(helpers(),1)
+ console.log('PASS tracks on the graphics chip')
  await js(clean,`window.observer=new BroadcastChannel('roomcast-scene-v1')
     window.seen=0;window.malformed=false
     observer.onmessage=({data})=>{
@@ -233,6 +236,7 @@ async function run(){
  await js(control,"document.getElementById('camera').click()")
  await wait(160)
  assert.equal(await js(control,"fixtureStream.every(t=>t.readyState==='ended')"),true)
+ assert.equal(helpers(),0)
  assert.equal(await go('track.readyState'),'live')
  assert.equal(await go('sound.readyState'),'live')
  await js(control,`const label=document.createElement('div');label.textContent='PRIVATE CONTROL TEST';Object.assign(label.style,{position:'fixed',inset:'0',background:'magenta',color:'white',fontSize:'70px',zIndex:9999});document.body.append(label)`)
