@@ -13,10 +13,12 @@ Steps: [Equibop plugin](#in-equibop), [Mac app](#use-roomcast-as-your-camera-in-
 ## On Windows
 
 1. Run **RoomCast-Setup.exe** and click **Yes** when Windows asks for permission. If Windows shows a blue warning, choose **More info → Run anyway**.
-2. Open **RoomCast** from the desktop or Start menu and click **Start video**. Allow webcam access if asked.
+2. Open **RoomCast** from the desktop or Start menu and click **Start video**. It uses your webcam to move the avatar.
 3. In Discord, open **Settings → Voice & Video**, choose **RoomCast Camera** and turn on your video. Restart Discord if it was open during the install. Discord remembers the choice.
 
 OBS is not needed. The camera shows black until you start video and a dimmed last picture after you stop. The views, desk setup and controls below work the same way. Equibop sharing is only on the Mac.
+
+To use less processor, turn on **Settings → Track on graphics card**. It starts off. Turn it off again if a game slows down. If your graphics card cannot run it, RoomCast says so and keeps using the processor.
 
 ## In Equibop
 

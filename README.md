@@ -40,9 +40,9 @@ brew install mingw-w64 makensis
 RoomCast/Windows/package.sh
 ```
 
-The script downloads pinned copies of Node.js and [Softcam](https://github.com/tshino/softcam) (MIT), applies [camera.patch](RoomCast/Windows/camera.patch) and writes `RoomCast/.build/windows/RoomCast-Setup.exe`. The installer adds a 64-bit DirectShow camera and needs administrator approval. It is unsigned, so Windows SmartScreen may warn when it is downloaded. RoomCast opens in Edge, which comes with Windows.
+The script downloads pinned copies of the WebView2 SDK and installer, MediaPipe, the DirectML header and [Softcam](https://github.com/tshino/softcam) (MIT), applies [camera.patch](RoomCast/Windows/camera.patch) and writes `RoomCast/.build/windows/RoomCast-Setup.exe`. The installer adds a 64-bit DirectShow camera and needs administrator approval. It is unsigned, so Windows SmartScreen may warn when it is downloaded. RoomCast runs in WebView2, which comes with Windows 11 and most Windows 10 PCs. The installer adds it when it is missing, which needs internet.
 
-To test on Windows, install RoomCast, copy `RoomCast/Windows/test.mjs` and `RoomCast/Source/tracker-tests/fixture.js` to a folder and run `npm install playwright-core`, then `node test.mjs fixture.js`. It opens the installed camera from a second hidden browser.
+To test on Windows, install RoomCast and close it. Copy `test.mjs` and `launch.mjs` from `RoomCast/Windows` and `RoomCast/Source/tracker-tests/fixture.js` to a folder and run `npm install playwright-core`, then `node test.mjs fixture.js`. Run it on the desktop, not over SSH, which has no graphics card. It keeps RoomCast hidden and opens the installed camera from a hidden Edge.
 
 ## Build the optional Equibop plugin
 

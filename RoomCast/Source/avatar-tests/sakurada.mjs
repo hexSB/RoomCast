@@ -37,9 +37,7 @@ try{
       if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton)
     })
     if(skeletons.size!==1)throw Error('Expected one shared skeleton')
-    const faceLayers=room.scene.getObjectByName('Face').children
-    if(faceLayers.length!==2||faceLayers.some(m=>m.geometry.groups.length!==5))
-      throw Error('Missing face materials')
+    if(room.scene.getObjectByName('Face').children.length!==2)throw Error('Expected one clear and one solid face draw')
     // Compare against the full original index in homogeneous clip space,
     // independently of the renderer’s world-space sweep calculation.
     window.checkVisibility=async()=>{
@@ -93,7 +91,7 @@ try{
       return jump
     }
     room.scene.traverse(mesh=>{
-      if(!mesh.isSkinnedMesh||Array.isArray(mesh.material)||!mesh.material.map||!mesh.skeleton.bones.includes(bone('R_Hand')))return
+      if(!mesh.isSkinnedMesh||!mesh.skeleton.bones.includes(bone('R_Hand')))return
       const {skinIndex,skinWeight}=mesh.geometry.attributes
       for(const i of new Set(mesh.geometry.index.array)){
         const name=mesh.skeleton.bones[skinIndex.getX(i)].name
@@ -140,7 +138,7 @@ try{
       ctx.fillStyle='#338aff'
       ctx.fillRect(0,0,320,180)
       const {mouse}=motion(pose,null,1/60,1)
-      const glint=room.scene.getObjectByName('Face').children.flatMap(o=>o.material).find(m=>m.name.includes('EyeHighlight'))
+      const glint=room.scene.getObjectByName('Face').children.flatMap(o=>o.userData.parts).find(m=>m.name.includes('EyeHighlight'))
       const render=(screen,t=1)=>{
         room.render(pose,mouse,t,1/60,[null,screen],true)
         return glint.emissive.toArray()

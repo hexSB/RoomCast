@@ -9,6 +9,19 @@ The files under wasm/ are the original SIMD and non-SIMD builds.
 https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.32
 https://github.com/google-ai-edge/mediapipe
 
+The Windows app runs the unchanged libmediapipe.dll from the official
+mediapipe 0.10.32 Python wheel instead.
+https://pypi.org/project/mediapipe/0.10.32/
+Wheel SHA-256 438d98977a4e1b0f88070ad16537a328912f847ce9debf236da047b0b483cbfd
+
+With "Track on graphics card" on, the Windows app runs the same models through
+DirectML, a part of Windows. RoomCast/Windows/tracker-gpu.cpp and
+tracker-net.cpp are its C++ port of the MediaPipe 0.10.32 steps around them,
+and of the picture sampling in OpenCV 4.13.0 (Apache License 2.0). It is built
+with the DirectML.h header from Microsoft.AI.DirectML 1.4.0:
+Copyright (c) Microsoft Corporation, MIT License.
+https://www.nuget.org/packages/Microsoft.AI.DirectML/1.4.0
+
 The model bundles below are unchanged Google MediaPipe FP16 models, version 1.
 The LiteRT Community model cards linked below list Apache License 2.0 and the
 same SHA-256 digests. These URLs are provenance references only. The app

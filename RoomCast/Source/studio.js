@@ -4,6 +4,7 @@ import {setupDesk} from './desk-live.js'
 import {setupEquibopDesk} from './equibop-desk.js'
 import {controllerLink} from './link.js'
 import {makeVideo} from './live-video.js'
+import {drawRate} from './pacing.js'
 const id=k=>document.getElementById(k)
 const cameraName=navigator.userAgent.includes('Windows')?'RoomCast Camera':'OBS Virtual Camera'
 const canvas=id('render'), options=[...document.querySelectorAll('[data-view]')]
@@ -99,7 +100,8 @@ function updateStatus(status,message){
     videoTip=''
   }
 }
-const tracker=createTracker({onStatus:updateStatus,onPose(pose){if(stage)stage.input.pose=pose}})
+const tracker=createTracker({onStatus:updateStatus,onPose(pose){if(stage)stage.input.pose=pose},
+  onNoGPU:()=>hint('This graphics card cannot run the tracking. The processor does it instead.',6200)})
 async function refreshDevices(){
   try{
     const devices=await tracker.listDevices(),el=id('device')
@@ -154,7 +156,7 @@ function attachCall(who,video){
   outputState(true)
 }
 function showOutput(){
-  if(pop&&!pop.closed){pop.focus();return}
+  if(pop&&!pop.closed){pop.focus();window.chrome?.webview?.postMessage({type:'call-focus'});return}
   const w=Math.min(1280,screen.availWidth-52)
   pop=window.open('output.html','RoomCastLive','popup=yes,resizable=yes,width='+w+',height='+Math.round(w*9/16))
   if(!pop)hint('Allow pop-ups, or press H and share this window.',6000)
@@ -204,27 +206,29 @@ function maxFPS(){
   const size=id('quality').value
   return size==='1920'?60:size==='3840'?24:30
 }
-let next=0,fastUntil=0,preview=true
+let next=0,fastUntil=0,preview=true,timer,lost=false
 function tick(){
-  if(link?.closed)return
+  clearTimeout(timer)
+  if(link?.closed||lost)return
   // Keep the paired renderers in lockstep. During scene loads, do not
   // saturate the graphics queue while waiting for the previous draw.
   if(link&&!link.canDraw(tick))return
   const now=performance.now()
   if(pop?.closed)window.detachCall(pop)
-  const tracking=active()||stage.input.desk
-  const fps=tracking||now<fastUntil?maxFPS():Math.min(maxFPS(),30)
-  const step=(!link&&document.hidden&&!pop&&!video.on&&!tracking&&!stage.input.screens.some(Boolean))?200:1000/fps
+  const fps=drawRate({maxFPS:maxFPS(),busy:active()||stage.input.desk||now<fastUntil,linked:link,
+    hidden:document.hidden,focused:document.hasFocus(),call:pop,video:video.on})
+  if(!fps){timer=setTimeout(tick,200);return}
+  const step=1000/fps
   if(now>=next-1||next-now>step){
     if(!preview)tracker.poll(now)
     stage.draw(now,preview)
     video.frame(now)
     next=next>now-step*.65&&next<=now+1?next+step:now+step
   }
-  setTimeout(tick,Math.max(1,next-performance.now()-.6))
+  timer=setTimeout(tick,Math.max(1,next-performance.now()-.6))
 }
 const viewSettings=['smoothing','turn','tilt','comfort']
-const saved=['hands','quality','amount','demo','darkRoom',...viewSettings]
+const saved=['hands','gpu','quality','amount','demo','darkRoom',...viewSettings]
 function restore(){
   for(const k of saved){
     const el=id(k)
@@ -249,6 +253,7 @@ function viewPreferences(){
 }
 function applySettings(){
   tracker.setHands(id('hands').checked)
+  tracker.setGPU(id('gpu').checked)
   stage.input.darkRoom=id('darkRoom').checked
   stage.input.amount=Number(id('amount').value)/100
   viewPreferences()
@@ -282,6 +287,8 @@ function bind(){
   id('dismiss').onclick=()=>toggleSettings(false)
   id('device').onchange=()=>{if(active())startCamera()}
   id('hands').onchange=e=>tracker.setHands(e.target.checked)
+  id('gpu').parentElement.hidden=!window.chrome?.webview
+  id('gpu').onchange=e=>tracker.setGPU(e.target.checked)
   id('darkRoom').onchange=e=>stage.input.darkRoom=e.target.checked
   id('amount').oninput=e=>stage.input.amount=Number(e.target.value)/100
   for(const k of viewSettings)id(k).oninput=viewPreferences
@@ -315,8 +322,8 @@ function bind(){
     if(options[Number(k)-1])options[Number(k)-1].click()
   })
 }
-// Let the loopback server exit after the last studio window closes.
-if(!link){
+// Let the loopback server exit after the last studio window closes. The Windows app has no server.
+if(!link&&!window.chrome?.webview){
   const connection=new EventSource('/presence')
   window.addEventListener('pagehide',()=>connection.close())
 }
@@ -327,10 +334,11 @@ async function boot(){
   applySettings()
   bind()
   tick()
+  if(!link)document.addEventListener('visibilitychange',tick)
   if(link)await window.roomCastReady
   id('wait').hidden=true
   document.body.dataset.ready='true'
-  if(!link)canvas.addEventListener('webglcontextlost',()=>{video.stop();tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
+  if(!link)canvas.addEventListener('webglcontextlost',()=>{lost=true;video.stop();tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
 }
 boot().catch(error=>{
   if(link)return link.close()

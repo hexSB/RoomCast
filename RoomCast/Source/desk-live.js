@@ -13,6 +13,24 @@ export function connectActivity(input,hint){
     id('desk').classList.remove('following')
   }
   follow.checked=false
+  const host=window.chrome?.webview
+  if(host){
+    host.addEventListener('message',({data})=>{
+      if(!follow.checked)return
+      if(data.type==='desk'){
+        input.desk=data
+        id('desk').classList.add('following')
+      }else if(data.type==='desk-off'){
+        off()
+        hint('Keyboard and mouse tracking could not start.',6200)
+      }
+    })
+    follow.onchange=()=>{
+      host.postMessage({type:follow.checked?'desk-start':'desk-stop'})
+      if(!follow.checked)off()
+    }
+    return ()=>{if(follow.checked){follow.checked=false;follow.onchange()}}
+  }
   follow.onchange=async()=>{
     if(!follow.checked)return off()
     const controller=session=new AbortController()
