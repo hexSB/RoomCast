@@ -23,9 +23,9 @@ export function monitorLight(scene,panel,power,wallpaper){
     if(!source){lastMap=null;target.copy(fallback)}
     else if(previous!==source||t>=next){
       next=t+.1
-      // Native canvases advance only on decoded frames. Preserve the sample
-      // clock and keep smoothing even when there are only heartbeats.
-      if(texture!==lastMap||!texture.isCanvasTexture||texture.version!==version){
+      // Textures advance only on new frames. Preserve the sample clock and
+      // keep smoothing while the shared window stands still.
+      if(texture!==lastMap||texture.version!==version){
         lastMap=texture
         version=texture.version
         ctx.drawImage(source,0,0,32,18)
