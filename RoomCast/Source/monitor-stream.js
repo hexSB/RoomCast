@@ -1,10 +1,10 @@
 // A session-local role key is injected into each top-level document by
 // the loopback server. The receiving page can only read published feeds.
-const key=document.querySelector('meta[name=roomcast-monitor]')?.content
+export const monitorKey=document.querySelector('meta[name=roomcast-monitor]')?.content
 export function monitorRequest(action,signal){
-  if(!key)return Promise.reject(Error('Session ended'))
+  if(!monitorKey)return Promise.reject(Error('Session ended'))
   return fetch('/monitors/'+action,{method:'POST',cache:'no-store',redirect:'error',
-    headers:{'X-RoomCast-Monitor':key},signal})
+    headers:{'X-RoomCast-Monitor':monitorKey},signal})
 }
 
 // Input is length-prefixed JPEG from the native process, never from a
@@ -90,12 +90,13 @@ export function openMonitor(action,ready,ended){
 // Withdrawn, disconnected and blank feeds disappear on the next draw.
 // A monitor with no selected image uses the original material of the desk.
 export function receiveMonitors(){
-  const slots=[{id:0,feed:null},{id:0,feed:null}]
+  const slots=[]
   window.addEventListener('pagehide',()=>slots.forEach(s=>s.feed?.abort()),{once:true})
-  return ids=>slots.map((s,i)=>{
-    if(s.id!==ids[i]){
+  return ids=>ids.map((id,i)=>{
+    const s=slots[i]??={id:0,feed:null}
+    if(s.id!==id){
       s.feed?.abort()
-      s.id=ids[i]
+      s.id=id
       s.feed=s.id?openMonitor('live/'+s.id,()=>{},()=>{s.feed=null}):null
     }
     return s.feed?.revision?s.feed:null

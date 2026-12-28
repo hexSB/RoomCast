@@ -1,5 +1,6 @@
 import {connectActivity} from './desk-live.js'
 import {monitorRequest,openMonitor} from './monitor-stream.js'
+import {roomRequest} from './rooms.js'
 const id=name=>document.getElementById(name)
 const failure={
   3:'Allow Screen & System Audio Recording in macOS for the app it identifies, then reopen RoomCast. No system audio is requested.',
@@ -7,7 +8,7 @@ const failure={
   5:'The display stopped or changed. Choose it again to preview.',
   6:'Display paused. Its image has been removed. Choose it again to resume.'
 }
-export function setupEquibopDesk(input,hint){
+export function setupEquibopDesk(input,hint,custom){
   const disconnectActivity=connectActivity(input,hint)
   const help=id('deskHelp'),chooser=id('displayList')
   const note=text=>{
@@ -21,6 +22,8 @@ export function setupEquibopDesk(input,hint){
     label:card.querySelector('strong').textContent,sourceName:'',feed:null,busy:false
   }))
   let listing=null
+  // The bedroom's laptop always shows the built-in display. Imported rooms have no such rule.
+  const fits=(display,s)=>custom||display.builtIn===(s.index===0)
   function update(){
     const count=input.screens.filter(Boolean).length
     const connected=slots.filter(s=>s.feed).length
@@ -62,6 +65,7 @@ export function setupEquibopDesk(input,hint){
     }
     update()
   }
+  const remember=(s,name)=>roomRequest('display',{slot:s.index,name}).catch(console.error)
   function preview(s,display){
     cancelList()
     clear(s)
@@ -95,11 +99,11 @@ export function setupEquibopDesk(input,hint){
     try{
       const r=await monitorRequest('list',pending.signal)
       if(!r.ok)throw r.status
-      const displays=(await r.json()).filter(d=>d.builtIn===(s.index===0))
+      const displays=(await r.json()).filter(d=>fits(d,s))
       if(pending!==listing)return
       if(!displays.length){
         cancelList()
-        note(s.index===0?'No built-in display available. Open the laptop and try again.':'Connect an external display to use the center monitor.')
+        note(custom?'No display available. Connect or wake one and try again.':s.index===0?'No built-in display available. Open the laptop and try again.':'Connect an external display to use the center monitor.')
         return
       }
       for(const d of displays){
@@ -108,7 +112,7 @@ export function setupEquibopDesk(input,hint){
         name.textContent=d.name
         size.textContent=d.width+' × '+d.height
         option.append(name,size)
-        option.onclick=()=>preview(s,d)
+        option.onclick=()=>{remember(s,d.name);preview(s,d)}
         chooser.append(option)
       }
       chooser.querySelector('.displayOption').focus({preventScroll:true})
@@ -146,10 +150,30 @@ export function setupEquibopDesk(input,hint){
   }
   for(const s of slots){
     s.action.onclick=()=>toggle(s)
-    s.remove.onclick=()=>{cancelList();clear(s);note('')}
+    s.remove.onclick=()=>{remember(s,'');cancelList();clear(s);note('')}
   }
   id('stopScreens').onclick=stopScreens
   note('');update()
+  // Reopen last time's displays as private previews. Only Show publishes them.
+  async function reconnect(){
+    await window.roomCastReady
+    const {displays:names}=await (await roomRequest('list')).json()
+    if(!names.some(Boolean)||listing||slots.some(s=>s.feed))return
+    const r=await monitorRequest('list')
+    if(!r.ok)return
+    const displays=await r.json()
+    if(listing)return
+    const used=new Set()
+    for(const s of slots){
+      // Two identical monitors share a name, so give each screen its own first.
+      const same=displays.filter(d=>d.name===names[s.index]&&fits(d,s))
+      const display=same.find(d=>!used.has(d.id))??same[0]
+      if(!display||s.feed)continue
+      used.add(display.id)
+      preview(s,display)
+    }
+  }
+  reconnect().catch(console.error)
   return {
     stopScreens,cancelList,
     close(){stopScreens();disconnectActivity()}

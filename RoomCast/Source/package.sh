@@ -21,7 +21,7 @@ clang -mmacosx-version-min=13.0 -Os -fobjc-arc -framework Cocoa -framework CoreG
   -framework Metal -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph -lc++ \
   launch.m activity.c monitor.m camera.m "$OUT/work/"tracker*.o -o "$app/Contents/MacOS/RoomCast"
 cp -R "$OUT/Studio/" "$resources/Studio/"
-cp server.cjs monitor-service.cjs "$resources/"
+cp server.cjs monitor-service.cjs room-service.cjs "$resources/"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 plutil -lint "$app/Contents/Info.plist"

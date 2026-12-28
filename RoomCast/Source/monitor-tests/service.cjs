@@ -23,7 +23,7 @@ class Response extends EventEmitter{
   get id(){return this.headers['X-RoomCast-Feed']}
 }
 
-function setup(t,onSpawn){
+function setup(t,onSpawn,options){
   const children=[]
   function spawn(path,args,options){
     assert.equal(path,'test-only')
@@ -41,7 +41,7 @@ function setup(t,onSpawn){
     if(onSpawn)queueMicrotask(()=>onSpawn(child))
     return child
   }
-  const service=createMonitorService('test-only',{spawn})
+  const service=createMonitorService('test-only',{spawn,...options})
   t.after(()=>service.close())
   const latest=()=>children.at(-1)
   function post(path,role='control',method='POST',headers={}){
@@ -80,7 +80,7 @@ test('only exact, bodyless, role-scoped requests can launch helpers',t=>{
   assert.equal(post('list','control','GET').status,403)
   assert.equal(post('list','control','POST',{'content-length':'17'}).status,400)
   assert.equal(post('list','control','POST',{'transfer-encoding':'chunked'}).status,400)
-  for(const path of ['list?x','list/','preview/01/101','preview/2/101','preview/0/0','preview/0/%31',
+  for(const path of ['list?x','list/','preview/01/101','preview/16/101','preview/0/0','preview/0/%31',
     'preview/0/4294967296','preview/0/-1','preview/1/1?','show/1/','hide/01','stop/+1','show/1.2'])
     assert.equal(post(path).status,404,path)
   assert.equal(post('preview/0/101').status,403)
@@ -119,6 +119,15 @@ test('the laptop gets only the built-in display even when the external screen is
   assert.equal(children.length,1)
   preview(0);preview(1)
   assert.equal(children.length,3)
+})
+
+test('imported rooms accept any listed display on any of sixteen screens',t=>{
+  const {list,post,preview}=setup(t,undefined,{anySlot:true})
+  assert.equal(post('preview/0/202').status,403)
+  list()
+  const ids=Array.from({length:16},(_,i)=>preview(i,displays[(i+1)%2].id).id)
+  assert.equal(new Set(ids).size,16)
+  assert.equal(post('preview/3/303').status,403)
 })
 
 test('a single private frame stays private until Show, then supports replay and blank revocation',t=>{

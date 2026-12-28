@@ -278,6 +278,11 @@ for(let i=0;i<frames;i++){
     const fractional=packet.slice();fractional[70]=.5
     assert.throws(()=>decodeScene(fractional))
     assert.deepEqual(frame.feeds,[0,0])
+    const send=feeds=>decodeScene(encodeScene(1,{view:'head',width:1920,t,dt,camera,pose,mouse,feeds})).feeds
+    assert.deepEqual(send([7]),[7,0])
+    assert.deepEqual(send([7,0,9]),[7,0,9])
+    assert.deepEqual(send(Array.from({length:16},(_,i)=>i+1)).length,16)
+    for(const bad of [[7,0,7],[1,2,1.5],Array.from({length:17},(_,i)=>i+1)])assert.throws(()=>send(bad))
     for(const [left,right] of [[1.5,2],[-1,0],[3,0x100000000],[55,55]]){
       const invalid=packet.slice()
       invalid.set([left,right],68)

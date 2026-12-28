@@ -22,9 +22,9 @@ To use less processor, turn on **Settings → Track on graphics card**. It start
 
 ## In Equibop
 
-1. End any ordinary desktop share, then choose **Share Screen → RoomCast → Open RoomCast**. Pick a view in the private window. Camera tracking, input tracking and display capture all start off.
+1. End any ordinary desktop share, then choose **Share Screen → RoomCast → Open RoomCast**. Pick a view in the private window. Camera tracking and input tracking start off. Nothing is on the virtual monitors until you click **Show**.
 2. To put a Mac display on the 3D desk, open **Desk setup**. Click **Choose** under **Laptop** for the built-in Retina display on the far left, or under **Center** for the external display. Equibop lists only matching displays for each screen. If macOS prompts for **Screen & System Audio Recording**, grant it to the app named in the prompt. Reopen RoomCast if requested. Each display supplies video. You can add sound separately in Equibop.
-3. Inspect the **Preview only** image. Click **Show** to put it on the virtual monitor. Repeat for the other live screen if wanted. The right monitor always shows a northern lights picture. Shown displays stay live across all camera angles, including **Head POV** (8) and **POV** (4).
+3. Inspect the **Preview only** image. Click **Show** to put it on the virtual monitor. Repeat for the other live screen if wanted. RoomCast remembers the displays you chose and reopens them as private previews next time, so you only click **Show**. **×** forgets a display. The right monitor always shows a northern lights picture. Shown displays stay live across all camera angles, including **Head POV** (8) and **POV** (4).
 4. Return to the RoomCast tab in Equibop. Leave **Prefer Clarity** selected for readable screens. Start with 1080p at 60 fps. If motion stutters, try 30 fps at the same resolution. To include sound, turn on **Share System Audio** before **Go Live**. It starts off for every share. **Discord voices and other Mac apps are included, even when their windows are hidden.** People on the call may hear themselves. Check the room and click **Go Live**. If you are already streaming, **Show** makes the display visible immediately in the selected views.
 5. **Hide** replaces one display with artwork but keeps its private preview. **×** disconnects that display. **Stop screens** or **Shift + Esc** in the controls disconnects both. Hiding or stopping the displays leaves system audio on. Stop sharing in Equibop, close the controls or click **End session** to stop the room and its audio. **Stop camera** only releases the webcam.
 
@@ -35,6 +35,18 @@ The **RoomCast** tab sends the rendered room, avatar and any displays you explic
 The display images can show the Equibop window that started the share, including messages and call video. RoomCast and common camera apps stay hidden. **Close other camera previews, personal photos and sensitive windows first.** A browser or another included app can still show a face, messages or typed text. Excluded windows can reveal other windows behind them. Inspect both previews before sharing. Apps opened after selection may be missing. Disconnect and choose the display again to refresh the list. An interrupted or unsafe capture returns to artwork.
 
 An ordinary **Screens & windows** share can expose everything in its source. If an update removes the RoomCast tab, cancel sharing and check **Equibop/README.md**.
+
+## Custom rooms
+
+1. Open **Settings → Import a room → Import…** and choose a `.glb` made for RoomCast. Its seat and monitors are placed automatically. A room can have one to 16 screens. RoomCast explains what is wrong if the file does not follow the standard.
+2. The room opens by itself next time, in the standalone studio and in Equibop. Switch rooms or return to **Bedroom** under **Settings → Room**. In Equibop, a new choice applies the next time you open RoomCast.
+3. To share a room, send its `.glb`. The other person imports it the same way. Importing a file with the same name replaces the earlier version.
+
+To make a room from a picture, open this repository in Claude Code, attach the picture and ask for a RoomCast room. The [roomcast-room skill](../.claude/skills/roomcast-room/SKILL.md) has the measurements, a starter room and a checker. Imported rooms are drawn live in 3D. The bedroom uses prerendered pictures, so its lighting is more detailed.
+
+In a custom room, **Desk setup** lists every monitor as **Screen 1**, **Screen 2** and so on. In Equibop any display can go on any of them, and the choice is remembered for each room. More than two live screens in Equibop need the current plugin build. Each live screen adds work for your computer.
+
+On a Mac, rooms are copied to `~/Library/Application Support/RoomCast/Rooms`. Delete a file there to remove a room. The Windows app keeps them with its settings in `%LOCALAPPDATA%\RoomCast`, so keep the original `.glb` to share it.
 
 ## Dark room
 
@@ -50,7 +62,7 @@ Turn on **Settings → Dark room** to light the avatar and desk from the monitor
 
 ## Standalone studio
 
-Open **RoomCast.app** in Finder. It opens a studio window in a dedicated Chrome profile on this Mac. The avatar starts with demo motion. Camera, keyboard and mouse activity, and screen sharing start off each time.
+Open **RoomCast.app** in Finder. It opens a studio window in a dedicated Chrome profile on this Mac. The avatar starts with demo motion. Camera, keyboard and mouse activity, and screen sharing start off each time. Chrome requires you to choose the shared screens again each time. Only the room is remembered.
 
 ### Use RoomCast as your camera in Discord
 
@@ -98,7 +110,7 @@ Head rotation and lean, blinks, brows, smile, mouth opening and visible hand pos
 
 RoomCast processes video in memory on this Mac. It does not record, upload or request microphone audio. The keyboard and mouse reader uses cursor coordinates, button states and elapsed times since scrolling or typing. It never reads keystroke identities, typed characters or clipboard contents. The camera and call window contain the rendered canvas, including any monitors you choose to show. The studio controls and raw camera feed stay out of the render.
 
-The app uses Chrome and Homebrew Node.js already installed here. The server binds to loopback and stops shortly after the last studio window closes. The app includes the models and runtime for offline use. Quality, demo, hand tracking and movement preferences are saved locally in the dedicated Chrome profile.
+The app uses Chrome and Homebrew Node.js already installed here. The server binds to loopback and stops shortly after the last studio window closes. The app includes the models and runtime for offline use. Quality, demo, hand tracking and movement preferences are saved locally in the dedicated Chrome profile. Imported rooms, the chosen room and the names of displays chosen in Equibop are saved in the RoomCast folder under Application Support.
 
 ## Inside the folder
 

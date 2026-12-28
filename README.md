@@ -12,6 +12,10 @@ RoomCast shares a 3D room with a tracked avatar and live displays in Discord.
 
 Follow the matching steps for the [Equibop plugin](RoomCast/Quick%20start.md#in-equibop), [Mac app](RoomCast/Quick%20start.md#use-roomcast-as-your-camera-in-discord) or [Windows app](RoomCast/Quick%20start.md#on-windows). The Mac app sends through OBS's camera because macOS only loads cameras signed with a paid Apple account. Windows includes its own **RoomCast Camera**.
 
+## Use your own room
+
+Choose **Settings → Import a room** and pick a `.glb` made for RoomCast. The monitors, from one to 16, are already mapped in the file and RoomCast remembers the room. Send the same file to anyone who wants to use it. The [roomcast-room skill](.claude/skills/roomcast-room/SKILL.md) holds the standard and lets Claude Code build a room from an image. See [custom rooms](RoomCast/Quick%20start.md#custom-rooms).
+
 **Source only.** Packaging the app requires an existing RoomCast export with the baked scene and tracking files. Those assets are excluded from this repository.
 
 See the [RoomCast guide](RoomCast/Quick%20start.md), [Equibop integration](RoomCast/Equibop/README.md) and [source notes](RoomCast/Source/README.md). The RoomCast share defaults to **Prefer Clarity**. **Share System Audio** starts off. When enabled it includes Discord voices and other Mac apps, even when their windows are hidden.
@@ -42,7 +46,7 @@ RoomCast/Windows/package.sh
 
 The script downloads pinned copies of the WebView2 SDK and installer, MediaPipe, the DirectML header and [Softcam](https://github.com/tshino/softcam) (MIT), applies [camera.patch](RoomCast/Windows/camera.patch) and writes `RoomCast/.build/windows/RoomCast-Setup.exe`. The installer adds a 64-bit DirectShow camera and needs administrator approval. It is unsigned, so Windows SmartScreen may warn when it is downloaded. RoomCast runs in WebView2, which comes with Windows 11 and most Windows 10 PCs. The installer adds it when it is missing, which needs internet.
 
-To test on Windows, install RoomCast and close it. Copy `test.mjs` and `launch.mjs` from `RoomCast/Windows` and `RoomCast/Source/tracker-tests/fixture.js` to a folder and run `npm install playwright-core`, then `node test.mjs fixture.js`. Run it on the desktop, not over SSH, which has no graphics card. It keeps RoomCast hidden and opens the installed camera from a hidden Edge.
+To test on Windows, install RoomCast and close it. Copy `test.mjs` and `launch.mjs` from `RoomCast/Windows` and `RoomCast/Source/tracker-tests/fixture.js` to a folder and run `npm install playwright-core`, then `node test.mjs fixture.js`. Run it on the desktop, not over SSH, which has no graphics card. It keeps RoomCast hidden and opens the installed camera from a hidden Edge. `room-test.mjs` checks importing a room, using `RoomCast/Source/readouts/screens-6.glb` from the studio's own room test.
 
 ## Build the optional Equibop plugin
 

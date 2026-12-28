@@ -147,7 +147,7 @@ export async function loadSakurada(){
     // The existing glints follow the iris bones. Reuse the desk's metering,
     // including its immediate reset when a feed is withdrawn.
     if(dark){
-      highlight.emissive.copy(meters[1].light.color).lerp(meters[0].light.color,.28)
+      highlight.emissive.copy((meters[1]??meters[0]).light.color).lerp(meters[0].light.color,.28)
       highlight.emissiveIntensity=1
     }else highlight.emissive.copy(dayGlint)
   }

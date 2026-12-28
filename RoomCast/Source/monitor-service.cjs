@@ -4,7 +4,7 @@ const {spawn:realSpawn}=require('node:child_process')
 const maxImage=8*1024*1024
 const maxId=0xffffffff
 const decimal=/^[1-9][0-9]{0,9}$/
-const action=/^\/monitors\/(?:(preview)\/([01])|(show|hide|stop|live))\/([1-9][0-9]{0,9})$/
+const action=/^\/monitors\/(?:(preview)\/([0-9]|1[0-5])|(show|hide|stop|live))\/([1-9][0-9]{0,9})$/
 const header=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b}
 const heartbeat=header(0),blank=header(maxId)
 const open=res=>res&&!res.destroyed&&!res.writableEnded&&!res.socket?.destroyed
@@ -45,9 +45,9 @@ function framed(emit){
   }
 }
 
-function createMonitorService(executable,{spawn=realSpawn}={}){
+function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
   let closed=false, sequence=0, listing=null
-  const slots=[null,null], displays=new Map()
+  const slots=[], displays=new Map()
 
   function launch(args,res,timeout,consume,finish){
     let child,done=false
@@ -103,7 +103,7 @@ function createMonitorService(executable,{spawn=realSpawn}={}){
         !d||typeof d.id!=='string'||!decimal.test(d.id)||+d.id>maxId||
         typeof d.name!=='string'||!d.name.length||d.name.length>256||typeof d.builtIn!=='boolean'||
         !dimension(d.width)||!dimension(d.height))||new Set(items.map(d=>d.id)).size!==items.length)return end(res,502)
-      // Slot 0 is the laptop. A change in macOS display order cannot move
+      // In the bedroom slot 0 is the laptop. A change in macOS display order cannot move
       // a private preview or its shared stream to the other desk surface.
       for(const d of items)displays.set(d.id,d.builtIn?'0':'1')
       res.setHeader('Content-Type','application/json; charset=utf-8')
@@ -133,7 +133,7 @@ function createMonitorService(executable,{spawn=realSpawn}={}){
   }
 
   function preview(res,slot,display){
-    if(displays.get(display)!==slot)return end(res,403)
+    if(anySlot?!displays.has(display):displays.get(display)!==slot)return end(res,403)
     if(sequence===maxId)return end(res,503)
     slots[slot]?.stop()
     const feed=slots[slot]={id:++sequence,preview:res,shown:false,latest:null,live:null}
