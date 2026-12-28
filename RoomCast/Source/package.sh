@@ -14,7 +14,8 @@ if [[ ! -f "$resources/RoomCast.icns" ]]; then
 fi
 clang -mmacosx-version-min=13.0 -Os -fobjc-arc -framework Cocoa -framework CoreGraphics \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework CoreImage -framework ImageIO \
-  launch.m activity.c monitor.m -o "$app/Contents/MacOS/RoomCast"
+  -framework AVFoundation -framework CoreMediaIO -framework VideoToolbox \
+  launch.m activity.c monitor.m camera.m -o "$app/Contents/MacOS/RoomCast"
 cp -R "$OUT/Studio/" "$resources/Studio/"
 cp server.cjs monitor-service.cjs "$resources/"
 codesign --force --sign - --timestamp=none "$app"

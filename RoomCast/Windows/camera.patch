@@ -1,0 +1,147 @@
+diff --git a/src/baseclasses/amfilter.cpp b/src/baseclasses/amfilter.cpp
+index 263f2cf..7b58426 100644
+--- a/src/baseclasses/amfilter.cpp
++++ b/src/baseclasses/amfilter.cpp
+@@ -3063,7 +3063,7 @@ STDMETHODIMP CMediaSample::GetProperties(
+         CheckPointer(pbProperties, E_POINTER);
+         //  Return generic stuff up to the length
+         AM_SAMPLE2_PROPERTIES Props;
+-        Props.cbData     = min(cbProperties, sizeof(Props));
++        Props.cbData     = min<DWORD>(cbProperties, sizeof(Props));
+         Props.dwSampleFlags = m_dwFlags & ~Sample_MediaTimeValid;
+         Props.dwTypeSpecificFlags = m_dwTypeSpecificFlags;
+         Props.pbBuffer   = m_pBuffer;
+diff --git a/src/baseclasses/dllentry.cpp b/src/baseclasses/dllentry.cpp
+index 134414e..5a6641c 100644
+--- a/src/baseclasses/dllentry.cpp
++++ b/src/baseclasses/dllentry.cpp
+@@ -275,7 +275,6 @@ DllEntryPoint(
+ {
+     if ( ulReason == DLL_PROCESS_ATTACH ) {
+         // Must happen before any other code is executed.  Thankfully - it's re-entrant
+-        __security_init_cookie();
+     }
+     return _DllEntryPoint(hInstance, ulReason, pv);
+ }
+diff --git a/src/baseclasses/refclock.h b/src/baseclasses/refclock.h
+index df822e0..c82e282 100644
+--- a/src/baseclasses/refclock.h
++++ b/src/baseclasses/refclock.h
+@@ -177,7 +177,7 @@ private:
+ protected:
+     CAMSchedule * m_pSchedule;
+ 
+-    void Restart (IN REFERENCE_TIME rtMinTime = 0I64) ;
++    void Restart (IN REFERENCE_TIME rtMinTime = 0LL) ;
+ };
+ 
+ #endif
+diff --git a/src/softcam/softcam.cpp b/src/softcam/softcam.cpp
+index 8cea836..7c0cab3 100644
+--- a/src/softcam/softcam.cpp
++++ b/src/softcam/softcam.cpp
+@@ -7,16 +7,16 @@
+ #include <softcamcore/SenderAPI.h>
+ 
+ 
+-// {AEF3B972-5FA5-4647-9571-358EB472BC9E}
++// {81F69FF9-3FC3-45DA-9D0E-C710ED9E3562}
+ DEFINE_GUID(CLSID_DShowSoftcam,
+-0xaef3b972, 0x5fa5, 0x4647, 0x95, 0x71, 0x35, 0x8e, 0xb4, 0x72, 0xbc, 0x9e);
++0x81f69ff9, 0x3fc3, 0x45da, 0x9d, 0x0e, 0xc7, 0x10, 0xed, 0x9e, 0x35, 0x62);
+ 
+ 
+ namespace {
+ 
+ // Setup data
+ 
+-const wchar_t FILTER_NAME[] = L"DirectShow Softcam";
++const wchar_t FILTER_NAME[] = L"RoomCast Camera";
+ const GUID &FILTER_CLASSID = CLSID_DShowSoftcam;
+ 
+ const AMOVIESETUP_MEDIATYPE s_pin_types[] =
+diff --git a/src/softcamcore/DShowSoftcam.cpp b/src/softcamcore/DShowSoftcam.cpp
+index 024d978..25f946e 100644
+--- a/src/softcamcore/DShowSoftcam.cpp
++++ b/src/softcamcore/DShowSoftcam.cpp
+@@ -166,11 +166,16 @@ CUnknown * Softcam::CreateInstance(
+ Softcam::Softcam(LPUNKNOWN lpunk, const GUID& clsid, HRESULT *phr) :
+     CSource(NAME("DirectShow Softcam"), lpunk, clsid),
+     m_frame_buffer(FrameBuffer::open()),
+-    m_valid(m_frame_buffer ? true : false),
+-    m_width(m_frame_buffer.width()),
+-    m_height(m_frame_buffer.height()),
+-    m_framerate(m_frame_buffer.framerate())
++    // RoomCast only sends this format. Offer it before RoomCast starts so
++    // apps can list and open the camera at any time.
++    m_valid(true),
++    m_width(1920),
++    m_height(1080),
++    m_framerate(30.0f)
+ {
++    // Connect while streaming only. An idle app would otherwise keep the old
++    // shared memory alive and block the next RoomCast session.
++    m_frame_buffer.release();
+     // This code is okay though it may look strange as the return value is ignored.
+     // Calling the SoftcamStream constructor results in calling the CBaseOutputPin
+     // constructor which registers the instance to this Softcam instance by calling
+@@ -446,8 +451,9 @@ HRESULT SoftcamStream::FillBuffer(IMediaSample *pms)
+             m_frame_counter = 0;
+             Timer::sleep(0.100f);
+ 
+-            const std::size_t size = calcDIBSize(m_width, m_height);
+-            std::memcpy(pData, m_screenshot.get(), size);
++            // Black until RoomCast starts, then a dimmed last frame after it stops.
++            if (m_screenshot)
++                std::memcpy(pData, m_screenshot.get(), calcDIBSize(m_width, m_height));
+         }
+ 
+         CAutoLock lock(&m_critsec);
+@@ -526,6 +532,13 @@ HRESULT SoftcamStream::DecideBufferSize(IMemAllocator *pAlloc,
+     return NOERROR;
+ }
+ 
++HRESULT SoftcamStream::OnThreadDestroy()
++{
++    getParent()->releaseFrameBuffer();
++    m_screenshot.reset();
++    return NOERROR;
++}
++
+ HRESULT SoftcamStream::OnThreadCreate()
+ {
+     CAutoLock lock(&m_critsec);
+diff --git a/src/softcamcore/DShowSoftcam.h b/src/softcamcore/DShowSoftcam.h
+index fcecf93..dbd09cc 100644
+--- a/src/softcamcore/DShowSoftcam.h
++++ b/src/softcamcore/DShowSoftcam.h
+@@ -67,6 +67,7 @@ class SoftcamStream : public CSourceStream, public IKsPropertySet, public IAMStr
+     HRESULT FillBuffer(IMediaSample *pms) override;
+     HRESULT GetMediaType(CMediaType *pMediaType) override;
+     HRESULT OnThreadCreate(void) override;
++    HRESULT OnThreadDestroy(void) override;
+ 
+     //  IKsPropertySet
+     HRESULT STDMETHODCALLTYPE Set(REFGUID guidPropSet, DWORD dwPropID,
+diff --git a/src/softcamcore/FrameBuffer.cpp b/src/softcamcore/FrameBuffer.cpp
+index ac6cd04..f71920b 100644
+--- a/src/softcamcore/FrameBuffer.cpp
++++ b/src/softcamcore/FrameBuffer.cpp
+@@ -1,14 +1,15 @@
+ #include "FrameBuffer.h"
+ 
+ #include <windows.h>
++#include <cstring>
+ #include <mutex> // lock_guard
+ 
+ 
+ namespace softcam {
+ 
+ 
+-const char NamedMutexName[] = "DirectShow Softcam/NamedMutex";
+-const char SharedMemoryName[] = "DirectShow Softcam/SharedMemory";
++const char NamedMutexName[] = "RoomCast Camera/NamedMutex";
++const char SharedMemoryName[] = "RoomCast Camera/SharedMemory";
+ const uint8_t ProtocolVersion = 2;
+ 
+ 

@@ -1,6 +1,16 @@
 # RoomCast
 
-RoomCast is a macOS app for sharing a 3D room with a tracked avatar and live displays. Use the standalone preview or share the rendered scene through the included [Equibop plugin](src/userplugins/macScreenAudio.equibop).
+RoomCast shares a 3D room with a tracked avatar and live displays in Discord.
+
+## Three ways to set up
+
+| Setup | Works with | You need | How it appears |
+| --- | --- | --- | --- |
+| **1. Equibop plugin** | Equibop on Mac | The custom Equibop build and RoomCast.app | A screen share, with optional system audio |
+| **2. Mac app** | Normal Discord and other video apps | RoomCast.app, Google Chrome, Homebrew Node.js and OBS installed. OBS never needs to be open | Your camera |
+| **3. Windows app** | Normal Discord and other video apps | RoomCast-Setup.exe only | Your camera |
+
+Follow the matching steps for the [Equibop plugin](RoomCast/Quick%20start.md#in-equibop), [Mac app](RoomCast/Quick%20start.md#use-roomcast-as-your-camera-in-discord) or [Windows app](RoomCast/Quick%20start.md#on-windows). The Mac app sends through OBS's camera because macOS only loads cameras signed with a paid Apple account. Windows includes its own **RoomCast Camera**.
 
 **Source only.** Packaging the app requires an existing RoomCast export with the baked scene and tracking files. Those assets are excluded from this repository.
 
@@ -20,6 +30,19 @@ npm ci
 ```
 
 The preparation script reads the existing export at `~/Documents/local_exports/RoomCast`. Pass an alternate export folder as its first argument if needed. It stages the required files and generates test displays locally. The resulting app is `RoomCast/RoomCast.app` in this checkout. Equibop launches the separately installed copy at `~/Documents/local_exports/RoomCast/RoomCast.app`.
+
+## Build the Windows installer
+
+Build on a Mac after the steps above.
+
+```sh
+brew install mingw-w64 makensis
+RoomCast/Windows/package.sh
+```
+
+The script downloads pinned copies of Node.js and [Softcam](https://github.com/tshino/softcam) (MIT), applies [camera.patch](RoomCast/Windows/camera.patch) and writes `RoomCast/.build/windows/RoomCast-Setup.exe`. The installer adds a 64-bit DirectShow camera and needs administrator approval. It is unsigned, so Windows SmartScreen may warn when it is downloaded. RoomCast opens in Edge, which comes with Windows.
+
+To test on Windows, install RoomCast, copy `RoomCast/Windows/test.mjs` and `RoomCast/Source/tracker-tests/fixture.js` to a folder and run `npm install playwright-core`, then `node test.mjs fixture.js`. It opens the installed camera from a second hidden browser.
 
 ## Build the optional Equibop plugin
 

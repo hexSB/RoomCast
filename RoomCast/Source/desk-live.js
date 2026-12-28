@@ -119,7 +119,7 @@ export function setupDesk(input,hint){
       if(request!==s.request)return
       clear(i)
       note(e.name==='NotAllowedError'||e.name==='AbortError'?
-        'No source added. If blocked, check Screen Recording access for Google Chrome in System Settings.':
+        navigator.userAgent.includes('Windows')?'No source added.':'No source added. If blocked, check Screen Recording access for Google Chrome in System Settings.':
         'This source could not start. Try a different window or display.')
     }
   }

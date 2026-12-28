@@ -1,6 +1,22 @@
 # RoomCast
 
-This guide describes the installed macOS package. For a fresh checkout, see the [build instructions](../README.md).
+Pick one of three setups. To build them yourself, see the [build instructions](../README.md).
+
+| Setup | Works with | You need | How it appears |
+| --- | --- | --- | --- |
+| **1. Equibop plugin** | Equibop on Mac | The custom Equibop build and RoomCast.app | A screen share, with optional system audio |
+| **2. Mac app** | Normal Discord and other video apps | RoomCast.app, Google Chrome, Homebrew Node.js and OBS installed. OBS never needs to be open | Your camera |
+| **3. Windows app** | Normal Discord and other video apps | RoomCast-Setup.exe only | Your camera |
+
+Steps: [Equibop plugin](#in-equibop), [Mac app](#use-roomcast-as-your-camera-in-discord) or [Windows app](#on-windows).
+
+## On Windows
+
+1. Run **RoomCast-Setup.exe** and click **Yes** when Windows asks for permission. If Windows shows a blue warning, choose **More info → Run anyway**.
+2. Open **RoomCast** from the desktop or Start menu and click **Start video**. Allow webcam access if asked.
+3. In Discord, open **Settings → Voice & Video**, choose **RoomCast Camera** and turn on your video. Restart Discord if it was open during the install. Discord remembers the choice.
+
+OBS is not needed. The camera shows black until you start video and a dimmed last picture after you stop. The views, desk setup and controls below work the same way. Equibop sharing is only on the Mac.
 
 ## In Equibop
 
@@ -34,6 +50,16 @@ Turn on **Settings → Dark room** to light the avatar and desk from the monitor
 
 Open **RoomCast.app** in Finder. It opens a studio window in a dedicated Chrome profile on this Mac. The avatar starts with demo motion. Camera, keyboard and mouse activity, and screen sharing start off each time.
 
+### Use RoomCast as your camera in Discord
+
+This works with the normal Discord app and other apps that accept a webcam. No mods are needed.
+
+1. Open **RoomCast.app** and click **Start video**.
+2. The first time, RoomCast asks you to turn on **OBS Virtual Camera**. Click **Open Settings**, open **Camera Extensions** and switch it on. RoomCast continues by itself. OBS must stay installed, but you never open it.
+3. In Discord, open **Settings → Voice & Video**, choose **OBS Virtual Camera** and turn on your video. Discord remembers the choice.
+
+**Start video** also starts webcam tracking. **Stop video** or closing RoomCast stops both. The camera is 1080p at 30 fps with no sound, so your microphone stays a normal Discord setting. Discord may lower the quality in a call. It can still open your real webcam, so check which camera is selected before turning video on. Any monitor you **Show** is visible to viewers.
+
 ### Share the standalone window
 
 1. Choose **Studio** for a side view with the laptop, **Portrait** for eye contact, or **Desk** for the full setup.
@@ -66,7 +92,7 @@ Head rotation and lean, blinks, brows, smile, mouth opening and visible hand pos
 
 ## What stays private
 
-RoomCast processes video in memory on this Mac. It does not record, upload or request microphone audio. The keyboard and mouse reader uses cursor coordinates, button states and elapsed times since scrolling or typing. It never reads keystroke identities, typed characters or clipboard contents. The call window contains the rendered canvas, including any monitors you choose to show. The studio controls and raw camera feed stay out of the render.
+RoomCast processes video in memory on this Mac. It does not record, upload or request microphone audio. The keyboard and mouse reader uses cursor coordinates, button states and elapsed times since scrolling or typing. It never reads keystroke identities, typed characters or clipboard contents. The camera and call window contain the rendered canvas, including any monitors you choose to show. The studio controls and raw camera feed stay out of the render.
 
 The app uses Chrome and Homebrew Node.js already installed here. The server binds to loopback and stops shortly after the last studio window closes. The app includes the models and runtime for offline use. Quality, demo, hand tracking and movement preferences are saved locally in the dedicated Chrome profile.
 

@@ -29,7 +29,8 @@
   <button id="stopScreens" hidden title="Disconnect both screens (Shift + Esc)" aria-label="Stop screens"><svg><use href="#stop"/></svg><span>Stop screens</span></button>
   <button id="desk" title="Desk setup" aria-label="Desk setup" aria-expanded="false" aria-controls="deskPanel"><svg><use href="#screens"/></svg><span>Desk setup</span><b id="liveCount" hidden></b></button>
   <button class="icon" id="prefs" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="panel"><svg><use href="#sliders"/></svg></button>
-  <button id="popout" class="share"><svg><use href="#pop"/></svg><span>Open call window</span></button>
+  <button id="popout" title="Open a window to screen share"><svg><use href="#pop"/></svg><span>Open call window</span></button>
+  <button id="video" class="share" title="Send the room to Discord and other apps as a camera"><svg><use href="#cam"/></svg><span>Start video</span></button>
 </header>
 <main>
   <div id="stage">
@@ -37,6 +38,11 @@
     <div id="wait">Lighting the room…</div>
   </div>
   <div id="hint" role="status" hidden></div>
+  <section id="setup" aria-labelledby="setupTitle" hidden>
+    <h2 id="setupTitle">Turn on the camera once</h2>
+    <p id="setupText" role="status"></p>
+    <div class="buttons"><button id="setupOpen" class="primary"></button><button id="setupCancel">Cancel</button></div>
+  </section>
   <button id="hold" aria-pressed="false" aria-keyshortcuts="F" title="Hold or resume the Head POV camera (F)" hidden>
     <svg><use href="#pauseView"/></svg><span>Hold view</span><kbd>F</kbd>
   </button>
@@ -79,7 +85,7 @@
     <label class="row" for="tilt">View angle <output for="tilt" id="tiltValue">0°</output><input type="range" id="tilt" min="-18" max="12" step="1" value="0"></label>
     <p>Lower the angle to see more of the keyboard. Press F to hold or resume the view.</p>
   </section>
-  <p id="privacyInfo">Tracking runs on this Mac. The call window only shows the 3D scene. Camera frames stay in memory and the microphone stays off.</p>
+  <p id="privacyInfo">Tracking runs on this computer. Video and the call window only show the 3D scene. Camera frames stay in memory and the microphone stays off.</p>
   <p class="keys">1–8 change angle &nbsp;·&nbsp; R recenter &nbsp;·&nbsp; W wave<br>H hide controls &nbsp;·&nbsp; Esc show controls</p>
 </aside>
 <aside id="deskPanel" aria-label="Desk setup" hidden>

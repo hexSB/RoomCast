@@ -35,6 +35,9 @@ main{min-height:0;position:relative;display:grid;place-items:center;background:#
 #stage canvas[data-orbit=true]{cursor:grab}
 #stage canvas[data-orbit=true]:active{cursor:grabbing}
 #wait,#hint{position:absolute;font-size:13px;font-weight:500;letter-spacing:.04px;line-height:1.5}
+#setup{position:absolute;z-index:3;margin:auto;width:min(86%,400px);padding:20px 22px;border-radius:14px;background:#171a20;border:1px solid #ffffff23;box-shadow:0 8px 32px #0008}
+#setup h2{font-size:16px;letter-spacing:-.38px;font-weight:600;margin:0}
+#setup p{margin:8px 0 16px;font-size:13px;line-height:1.55;color:var(--soft)}
 #wait{inset:0;display:grid;place-items:center;background:#101216;text-align:center;padding:0 18px;color:var(--soft)}
 #hint{margin:auto;bottom:20px;max-width:min(86%,570px);border-radius:12px;box-shadow:0 3px 14px #0003;padding:10px 16px;background:#101318ed;border:1px solid #ffffff23;text-align:center;color:#fefefe;pointer-events:none}
 footer{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;padding:0 22px;border-top:1px solid var(--line)}
@@ -85,7 +88,7 @@ body.clean canvas{cursor:none}
 @media(max-width:1060px){footer{padding:0 12px;gap:5px}nav button{padding:0 9px;font-size:12px}.primary{padding:0 11px}header{padding:0 14px}}
 @media(max-width:925px){#gesture span{display:none}#gesture{padding:0;width:34px}footer{grid-template-columns:auto 1fr auto;justify-items:center}nav button{padding:0 7px}nav svg{display:none}}
 @media(max-width:725px){body{grid-template-rows:54px minmax(0,1fr) 108px}footer{grid-template-columns:1fr auto;grid-template-rows:48px 46px;gap:3px 8px;padding:6px 8px 8px}nav{grid-column:1/-1;grid-row:1;max-width:100%;overflow:auto}nav button{font-size:12px;padding:0 clamp(4px,1.6vw,10px)}.buttons:first-child{justify-self:start}#gesture span{display:block}#gesture{width:auto;padding:0 9px}header{gap:4px;padding:0 10px}.brand{font-size:15px;gap:5px}.brand img{width:23px;height:23px}#status{margin-left:6px;padding-left:10px;font-size:11px}.share{padding:0 10px;height:35px;font-size:12px}aside{right:12px;top:49px}}
-@media(max-width:505px){.share{font-size:0;gap:0}.share:after{content:'Call window';font-size:11px;margin-left:5px}.share svg{width:14px}nav{width:100%;justify-content:space-around}nav button{font-size:11px;padding:0 4px}#status{border:0;padding-left:3px}#status b{max-width:65px;line-height:1.1}}
+@media(max-width:505px){.share{font-size:0;gap:0}.share:after{content:'Video';font-size:11px;margin-left:5px}.share svg{width:14px}nav{width:100%;justify-content:space-around}nav button{font-size:11px;padding:0 4px}#status{border:0;padding-left:3px}#status b{max-width:65px;line-height:1.1}}
 @media(max-height:485px) and (min-width:726px){body{grid-template-rows:48px minmax(0,1fr) 52px}}
 #desk{color:#dedfe6;position:relative}
 #desk svg{width:17px}
@@ -129,6 +132,7 @@ body.clean canvas{cursor:none}
 @media(max-width:820px){#desk span{display:none}#desk{padding:0 8px}#desk.following:before{left:20px}#stopScreens span{display:none}#stopScreens{width:35px;padding:0}}
 @media(max-width:620px){#liveCount{display:none}#desk:has(#liveCount:not([hidden])){background:#563537}#status b{display:none}header{gap:3px; padding:0 8px}#prefs{width:34px}}
 @media(max-width:430px){.brand{font-size:0;gap:0}#status{border:0;margin:0}}
+@media(max-width:860px){body:not(.controller) #popout{width:38px;padding:0}body:not(.controller) #popout span{display:none}}
 @media(max-width:340px){.share:after{display:none}.monitors{grid-template-columns:1fr}}
 
 /* Private session and separate renderer. */

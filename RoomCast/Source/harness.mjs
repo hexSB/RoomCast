@@ -3,9 +3,9 @@ import {chromium} from 'playwright'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import path from 'node:path'
-export async function start({fixture=false,deskTest=false,width=1260,height=848}={}){
+export async function start({fixture=false,deskTest=false,videoTest=false,width=1260,height=848}={}){
   const root=path.resolve('..')
-  const server=deskTest?spawn(process.execPath,['desk-tests/server.cjs',root,'--serve'],{stdio:['pipe','pipe','inherit']}):
+  const server=deskTest||videoTest?spawn(process.execPath,[(deskTest?'desk':'video')+'-tests/server.cjs',root,'--serve'],{stdio:['pipe','pipe','inherit']}):
     spawn(path.join(root,'RoomCast.app/Contents/MacOS/RoomCast'),['--serve'],{stdio:['ignore','pipe','inherit']})
   const [d]=await once(server.stdout,'data')
   const url=d.toString().trim()
