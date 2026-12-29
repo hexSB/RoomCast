@@ -265,10 +265,7 @@ function applySettings(){
 const list=document.querySelector('.monitors'),bedroom=list.cloneNode(true)
 const description=id('deskPanel').querySelector('section p'),bedroomText=description.textContent
 function replaceDesk(next){
-  if(next){
-    desk.stopScreens()
-    next.commit()
-  }
+  next?.commit()
   list.replaceChildren(...bedroom.cloneNode(true).children)
   description.textContent=bedroomText
   if(stage.custom){
@@ -284,7 +281,8 @@ function replaceDesk(next){
       return copy
     }))
   }
-  desk=link?setupEquibopDesk(stage.input,hint,!!stage.custom):setupDesk(stage.input,hint)
+  desk??=link?setupEquibopDesk(stage.input,hint):setupDesk(stage.input,hint)
+  desk.layout(!!stage.custom)
   if(!link)window.stopRoomCastScreens=desk.stopScreens
 }
 async function bind(){

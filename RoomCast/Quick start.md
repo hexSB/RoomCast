@@ -42,7 +42,9 @@ An ordinary **Screens & windows** share can expose everything in its source. If 
 2. Use the room menu at the top to switch rooms or return to **Bedroom**. The change is live, including in Equibop. Viewers see the new room as soon as it loads. Your camera, tracking and call stay on, and RoomCast remembers the room next time.
 3. To share a room, send its `.glb`. The other person imports it the same way. Importing a file with the same name replaces the earlier version.
 
-Switching rooms disconnects the previous room’s screens. In **Desk setup**, choose your sources again. Equibop reopens remembered displays as private previews. Check them and click **Show** for each screen you want viewers to see. System audio stays on if you enabled it. Large rooms can briefly slow the video while both rooms are in memory.
+**Live screens stay live when you switch rooms.** Private previews stay private. Sources follow their screen number, with Laptop first and Center second in Bedroom. In Equibop, Bedroom puts a built-in display on Laptop and an external display on Center. System audio stays on if you enabled it.
+
+If a room has fewer monitors, extra sources stay connected offscreen and return to their previous state when their monitors are available again. **Stop screens** or **Shift + Esc** disconnects all sources, including offscreen ones. Large rooms can briefly slow the video while both rooms are in memory.
 
 To make a room from a picture, open this repository in Claude Code, attach the picture and ask for a RoomCast room. The [roomcast-room skill](../.claude/skills/roomcast-room/SKILL.md) has the measurements, a starter room and a checker. Imported rooms are drawn live in 3D. The bedroom uses prerendered pictures, so its lighting is more detailed.
 
@@ -64,7 +66,7 @@ Turn on **Settings → Dark room** to light the avatar and desk from the monitor
 
 ## Standalone studio
 
-Open **RoomCast.app** in Finder. It opens a studio window in a dedicated Chrome profile on this Mac. The avatar starts with demo motion. Camera, keyboard and mouse activity, and screen sharing start off each time. Chrome requires you to choose the shared screens again each time. Only the room is remembered.
+Open **RoomCast.app** in Finder. It opens a studio window in a dedicated Chrome profile on this Mac. The avatar starts with demo motion. Camera, keyboard and mouse activity, and screen sharing start off each time. RoomCast remembers your room and screen preferences.
 
 ### Use RoomCast as your camera in Discord
 
@@ -87,13 +89,15 @@ Tracking runs on your Mac's graphics chip. To use the processor instead, turn of
 
 The settings button at the top changes cameras, output resolution and movement sensitivity. 1080p targets up to 60 fps during tracking. For a lighter workload choose 720p at 30 fps and switch webcam hand tracking off. The studio also has 1440p and 4K modes. The video your friends receive depends on your window size and call service.
 
-### Live monitor feeds in standalone mode
+### Live monitor feeds on Mac and Windows
+
+RoomCast saves each monitor’s source type (screen, window or tab) and whether you showed it. After quitting, you need to approve a new capture in the picker. **Choose & show** immediately shares your selection if it matches the saved type. **Reconnect** opens a private preview, as does choosing a different type. **×** forgets the preference. RoomCast never saves the screen contents or window and tab titles.
 
 1. In the studio, open **Desk setup**. Turn on **Follow keyboard & mouse** to move the avatar’s arms as you work in any Mac app. This also works with the camera off. Switch it off to stop the activity reader.
 2. Under **Laptop**, click **Choose** and select the Retina display for the far left. Under **Center**, choose your external display. Chrome also lets you select individual windows or tabs. If macOS asks, allow Google Chrome to share your screen. You may need to reopen the app after changing system permissions.
 3. Check each private preview before clicking **Show**. You can use either source independently. The far right monitor always shows the northern lights picture.
-4. Shown screens stay live when you change views. A hidden source still has an active capture session. **Hide** switches that monitor back to its artwork while keeping a preview. Click **×** to disconnect it.
-5. **Stop screens** or **Shift + Esc** disconnects both sources immediately. Use the shortcut with either RoomCast window focused. Closing the studio also stops all tracking and capture.
+4. Shown screens stay live when you change views or rooms. A hidden source still has an active capture session. **Hide** switches that monitor back to its artwork while keeping a preview. Click **×** to disconnect it.
+5. **Stop screens** or **Shift + Esc** disconnects all sources immediately. Use the shortcut with either RoomCast window focused. Closing the studio also stops all tracking and capture.
 
 Share only **RoomCast Live** in the call. Everyone watching that window can see what is on the two live 3D monitors, including text you type into a shared app. Selecting individual windows keeps other apps and notifications out of the picture. A full-display capture can include RoomCast itself, causing a repeating picture. For two displays, choose a specific window on each or keep RoomCast off the captured areas. Check the output before inviting viewers.
 

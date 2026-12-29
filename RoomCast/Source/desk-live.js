@@ -59,38 +59,74 @@ export function connectActivity(input,hint){
   return off
 }
 
+// Captures belong to the session. Only the monitor cards and the set of
+// surfaces in the renderer change when a new room comes into view.
+export function mountScreen(s,card,index){
+  Object.assign(s,{card,index,glass:card.querySelector('.glass'),state:card.querySelector('small'),
+    action:card.querySelector('.source'),remove:card.querySelector('.remove'),
+    label:card.querySelector('strong').textContent})
+  const media=s.video||s.feed?.canvas
+  if(media)s.glass.append(media)
+}
+
+export function extraScreens(count){
+  const note=id('extraScreens')
+  note.hidden=!count
+  note.textContent=count+' more '+(count===1?'source stays':'sources stay')+' connected offscreen. Stop screens disconnects all.'
+}
+
+const surfaces={monitor:'Screen',window:'Window',browser:'Tab'}
+function preference(i){
+  try{
+    const saved=JSON.parse(localStorage.getItem('rc.screen.'+i))
+    if(saved&&Object.hasOwn(surfaces,saved.type)&&typeof saved.shown==='boolean')return saved
+  }catch{}
+  return null
+}
+
 export function setupDesk(input,hint){
   const help=id('deskHelp'),helpText=help.textContent
-  const slots=Array.from(document.querySelectorAll('.monitor'),card=>({
-    card,glass:card.querySelector('.glass'),state:card.querySelector('small'),
-    action:card.querySelector('.source'),remove:card.querySelector('.remove'),
-    request:0,video:null,pending:false,ready:false
-  }))
+  const slots=[]
+  let visible=[]
+  function remember(s,source){
+    s.saved=source
+    try{
+      const key='rc.screen.'+s.index
+      if(source)localStorage.setItem(key,JSON.stringify(source))
+      else localStorage.removeItem(key)
+    }catch{hint('Could not save the screen preference.')}
+  }
   function note(text){
     help.classList.toggle('alert',!!text)
     help.textContent=text||helpText
   }
   function update(){
+    input.screens=visible.map(s=>s.shown?s.video:null)
+    extraScreens(slots.slice(visible.length).filter(s=>s.video||s.pending).length)
     const count=input.screens.filter(Boolean).length
     id('liveCount').hidden=!count
     id('liveCount').textContent=count+' live'
     id('stopScreens').hidden=!slots.some(s=>s.video||s.pending)
-    slots.forEach((s,i)=>{
+    visible.forEach((s,i)=>{
       const muted=s.video?.srcObject?.getVideoTracks()[0]?.muted
       const mode=s.pending?'pending':!s.video?'idle':muted?'muted':!s.ready?'starting':
         input.screens[i]?'live':'preview'
       s.card.dataset.mode=mode
       s.state.textContent={idle:'Artwork',pending:'Choosing…',starting:'Connecting…',muted:'Paused',preview:'Preview only',live:'In the room'}[mode]
-      s.remove.hidden=!s.video&&!s.pending
+      const saved=mode==='idle'&&s.saved
+      if(saved)s.state.textContent='Last used · '+surfaces[saved.type]
+      s.remove.hidden=!s.video&&!s.pending&&!saved
+      s.remove.title=saved?'Forget saved source':'Disconnect and forget'
+      s.remove.setAttribute('aria-label',s.remove.title+' · '+s.label)
       s.action.disabled=['starting','muted','pending'].includes(mode)
-      s.action.textContent=input.screens[i]?'Hide':s.video?'Show':'Choose'
-      s.action.setAttribute('aria-label',s.action.textContent+' · '+s.card.querySelector('strong').textContent)
+      s.action.textContent=input.screens[i]?'Hide':s.video?'Show':saved?.shown?'Choose & show':saved?'Reconnect':'Choose'
+      s.action.setAttribute('aria-label',s.action.textContent+' · '+s.label)
     })
   }
   function clear(i){
     const s=slots[i]
     s.request++
-    input.screens[i]=null
+    s.shown=false
     s.pending=s.ready=false
     if(s.video){
       stopStream(s.video.srcObject)
@@ -106,12 +142,13 @@ export function setupDesk(input,hint){
       note('Screen sharing is unavailable. Open RoomCast with Chrome.')
       return
     }
+    const saved=s.saved
     s.pending=true;note();update()
     try{
       const controller=window.CaptureController?new CaptureController():null
       controller?.setFocusBehavior?.('no-focus-change')
       const stream=await navigator.mediaDevices.getDisplayMedia({
-        video:{width:{ideal:1280,max:1600},height:{ideal:800,max:1000},frameRate:{ideal:15,max:20}},
+        video:{...(saved?{displaySurface:saved.type}:{}),width:{ideal:1280,max:1600},height:{ideal:800,max:1000},frameRate:{ideal:15,max:20}},
         audio:false,selfBrowserSurface:'exclude',surfaceSwitching:'exclude',monitorTypeSurfaces:'include',
         ...(controller?{controller}:{})
       })
@@ -123,14 +160,19 @@ export function setupDesk(input,hint){
       s.glass.append(v)
       if(!track||track.readyState==='ended'){clear(i);return}
       track.onended=()=>{if(s.video===v)clear(i)}
-      track.onmute=()=>{if(s.video===v){input.screens[i]=null;update()}}
+      track.onmute=()=>{if(s.video===v){s.shown=false;update()}}
       track.onunmute=()=>{if(s.video===v)update()}
-      if(track.getSettings().displaySurface==='monitor')
+      const type=track.getSettings().displaySurface
+      if(type==='monitor')
         note('A full display can include notifications. Move RoomCast off that display to avoid a repeating image.')
       update()
       await v.play()
       if(request!==s.request)return
       s.ready=true
+      // A new permission grant always requires a click. Only the explicit
+      // Choose & show action may publish a freshly selected source.
+      s.shown=!!saved?.shown&&saved.type===type&&!track.muted&&visible.includes(s)
+      remember(s,Object.hasOwn(surfaces,type)?{type,shown:s.shown}:null)
       update()
     }catch(e){
       if(request!==s.request)return
@@ -140,20 +182,31 @@ export function setupDesk(input,hint){
         'This source could not start. Try a different window or display.')
     }
   }
-  slots.forEach((s,i)=>{
-    s.action.onclick=()=>{
-      if(!s.video){choose(i);return}
-      if(input.screens[i])input.screens[i]=null
-      else if(s.ready)input.screens[i]=s.video
-      update()
-    }
-    s.remove.onclick=()=>{clear(i);note()}
-  })
+  function layout(){
+    visible=Array.from(document.querySelectorAll('.monitor'),(card,i)=>{
+      const s=slots[i]??={request:0,video:null,pending:false,ready:false,shown:false,saved:preference(i)}
+      mountScreen(s,card,i)
+      // Chromium may pause a video while its card is off the page.
+      const video=s.video
+      if(video?.paused&&s.ready)video.play().catch(()=>{
+        if(s.video===video){clear(i);note('This source stopped. Choose it again.')}
+      })
+      s.action.onclick=()=>{
+        if(!s.video){choose(i);return}
+        if(!s.ready||s.video.srcObject.getVideoTracks()[0].muted)return
+        s.shown=!s.shown
+        if(s.saved)remember(s,{...s.saved,shown:s.shown})
+        update()
+      }
+      s.remove.onclick=()=>{remember(s,null);clear(i);note()}
+      return s
+    })
+    update()
+  }
   function stopScreens(){
     slots.forEach((_,i)=>clear(i))
     note()
   }
   id('stopScreens').onclick=stopScreens
-  update()
-  return {stopScreens}
+  return {stopScreens,layout}
 }

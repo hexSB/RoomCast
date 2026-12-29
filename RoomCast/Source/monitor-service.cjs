@@ -135,8 +135,11 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
   function preview(res,slot,display){
     if(anySlot?!displays.has(display):displays.get(display)!==slot)return end(res,403)
     if(sequence===maxId)return end(res,503)
-    slots[slot]?.stop()
-    const feed=slots[slot]={id:++sequence,preview:res,shown:false,latest:null,live:null}
+    // A Bedroom source and a parked custom source may have the same
+    // screen number. Replacing either must leave the other capture intact.
+    const index=anySlot?Number(slot):16+Number(slot)
+    slots[index]?.stop()
+    const feed=slots[index]={id:++sequence,preview:res,shown:false,latest:null,live:null}
     stream(res,feed.id)
     function flush(beat=false){
       if(!open(res)||res.writableNeedDrain)return
@@ -168,7 +171,7 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
     })
     feed.stop=launch(['--monitor-stream',display],res,45000,consume,code=>{
       const terminal=[3,4,5].includes(code)?header(0xfffffff0+code):undefined
-      slots[slot]=null
+      slots[index]=null
       feed.latest=null
       revoke(feed,terminal)
       end(res,200,terminal)
@@ -209,19 +212,18 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
     deliver(feed)
   }
 
-  function reset(custom){
+  function setRoom(custom){
     anySlot=custom
     listing?.stop()
-    for(const feed of slots)feed?.stop()
     displays.clear()
   }
 
-  // Keep sequence monotonic so late requests cannot approve a replacement feed.
   function close(){
     closed=true
-    reset(false)
+    setRoom(false)
+    for(const feed of slots)feed?.stop()
   }
-  return {handle,reset,close}
+  return {handle,setRoom,close}
 }
 
 module.exports={createMonitorService}

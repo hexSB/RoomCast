@@ -536,7 +536,6 @@ export async function makeStage(canvas,publish=null){
     const next=await room.prepare(custom,room.view)
     return {dispose:next.dispose,commit(){
       next.commit()
-      input.screens=Array(room.custom||2).fill(null)
       bindControls()
     }}
   }

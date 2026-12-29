@@ -90,18 +90,20 @@ export function openMonitor(action,ready,ended){
 // Withdrawn, disconnected and blank feeds disappear on the next draw.
 // A monitor with no selected image uses the original material of the desk.
 export function receiveMonitors(){
-  const slots=[]
-  window.addEventListener('pagehide',()=>slots.forEach(s=>s.feed?.abort()),{once:true})
+  // A feed may move to a different screen in the new room. Keep its
+  // decoder and last frame as long as the controller still sends its ID.
+  const feeds=new Map()
+  window.addEventListener('pagehide',()=>feeds.forEach(feed=>feed?.abort()),{once:true})
   return ids=>{
-    while(slots.length>ids.length)slots.pop().feed?.abort()
-    return ids.map((id,i)=>{
-      const s=slots[i]??={id:0,feed:null}
-      if(s.id!==id){
-        s.feed?.abort()
-        s.id=id
-        s.feed=s.id?openMonitor('live/'+s.id,()=>{},()=>{s.feed=null}):null
-      }
-      return s.feed?.revision?s.feed:null
+    for(const [id,feed] of feeds)if(!ids.includes(id)){
+      feed?.abort()
+      feeds.delete(id)
+    }
+    return ids.map(id=>{
+      if(!id)return null
+      if(!feeds.has(id))feeds.set(id,openMonitor('live/'+id,()=>{},()=>feeds.set(id,null)))
+      const feed=feeds.get(id)
+      return feed?.revision?feed:null
     })
   }
 }

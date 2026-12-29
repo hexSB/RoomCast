@@ -97,14 +97,16 @@ try{
   await showCards(p)
   await p.evaluate(()=>window.oldTracks=Array.from(document.querySelectorAll('.glass video'),v=>v.srcObject.getVideoTracks()[0]))
   assert.equal(await importRoom(p,room('My room!')),undefined)
-  assert(await p.evaluate(()=>oldTracks.length===2&&oldTracks.every(t=>t.readyState==='ended')))
-  assert(await p.isHidden('#liveCount'))
+  const sameTracks=()=>p.evaluate(()=>oldTracks.every((t,i)=>t.readyState==='live'&&
+    t===document.querySelectorAll('.glass video')[i].srcObject.getVideoTracks()[0]))
+  assert(await sameTracks())
+  assert.equal(await p.innerText('#liveCount'),'2 live')
   assert(await p.isVisible('[data-view=wide][aria-pressed=true]'))
   assert(await p.evaluate(()=>cameras.length===1&&cameras[0].readyState==='live'))
   assert(await live.evaluate(()=>track.readyState==='live'&&track===document.querySelector('video').srcObject.getVideoTracks()[0]))
   await live.close()
   await p.click('#camera')
-  console.log('PASS same camera, output track and view after import, previous displays released')
+  console.log('PASS same camera, output track and view after import, same live display tracks')
   assert.equal(saved().room,'My room-')
   // The same name in other capitals replaces the room and keeps its spelling.
   assert.equal(await importRoom(p,room('my ROOM!')),undefined)
@@ -112,7 +114,7 @@ try{
   assert.equal(await p.inputValue('#room'),'My room-')
   assert(await p.isVisible('header #room'))
   assert.deepEqual(await p.locator('.monitor strong').allTextContents(),['Screen 1','Screen 2'])
-  await showCards(p)
+  assert(await sameTracks())
   await view(p,'wide')
   const [one,two]=await cards(p)
   // Camera at (0,1.4,2), 0.9 rad tall. Project the authored screen centres.
@@ -125,6 +127,17 @@ try{
     // The black digit and the avatar shift the colour centre a little.
     assert(Math.hypot(seen.x-want.x,seen.y-want.y)<.05,JSON.stringify({seen,want}))
   }
+  await p.click('#desk')
+  await p.click('[data-screen="1"] .source')
+  await switchRoom(p,'')
+  assert.equal(await p.innerText('#liveCount'),'1 live')
+  assert.equal(await p.getAttribute('[data-screen="1"]','data-mode'),'preview')
+  await switchRoom(p,'My room-')
+  assert(await sameTracks())
+  assert.equal((await cards(p))[1].n,0)
+  await p.click('[data-screen="1"] .source')
+  await p.click('#deskDismiss')
+  console.log('PASS private previews stay private while live screens follow the room')
   for(const name of ['front','face','across','keys','room','orbit','head'])await view(p,name)
   // Scrolling at a screen in Orbit keeps going until the camera is through it, and back out again.
   await view(p,'orbit')
@@ -157,6 +170,7 @@ try{
   assert.deepEqual(fs.readdirSync(path.join(data,'Rooms')),['My room-.glb'])
   console.log('PASS request checks and names')
 
+  await p.close() // Let the studio release its active captures before closing Chrome.
   await studio.close()
   studio=await start({data})
   p=studio.page
@@ -203,8 +217,21 @@ try{
     for(const name of ['front','head','orbit','wide'])await view(p,name)
     await p.click('#desk')
     await p.screenshot({path:'readouts/screens-'+n+'.png'})
+    if(n>1){
+      await p.evaluate(()=>window.allTracks=Array.from(document.querySelectorAll('.glass video'),v=>v.srcObject.getVideoTracks()[0]))
+      await switchRoom(p,'screens-1')
+      assert.equal(await p.innerText('#liveCount'),'1 live')
+      assert(await p.isVisible('#extraScreens'))
+      if(n===7){
+        await switchRoom(p,'screens-7')
+        assert.equal(await p.innerText('#liveCount'),'7 live')
+        await p.waitForFunction(()=>Array.from(document.querySelectorAll('.glass video')).every(v=>!v.paused))
+        assert(await p.evaluate(()=>allTracks.every((t,i)=>t===document.querySelectorAll('.glass video')[i].srcObject.getVideoTracks()[0])))
+      }
+    }
     await p.keyboard.press('Shift+Escape')
     assert(await p.isHidden('#liveCount'))
+    if(n>1)assert(await p.evaluate(()=>allTracks.every(t=>t.readyState==='ended')))
   }
   assert.match(await importRoom(p,room('screens-17',only(17))),/up to 16/)
   await switchRoom(p,'My room-')
@@ -277,8 +304,10 @@ try{
     assert.equal(saved().room,'My room-')
     assert(!fs.existsSync(path.join(data,'Rooms','Refused.glb')))
     await mode(p,1,'live')
+    await p.evaluate(()=>{window.originalPreview=document.querySelector('.glass canvas')})
     await switchRoom(p,'')
-    assert(await p.isHidden('#liveCount'))
+    await mode(p,1,'live')
+    assert.equal(await p.innerText('#liveCount'),'1 live')
     assert.equal(await p.locator('.monitor strong').first().textContent(),'Laptop')
     await p.click('[data-screen="0"] .source')
     assert.match(await p.innerText('.displayOption'),/Retina/)
@@ -292,14 +321,14 @@ try{
     await clean.screenshot({path:'readouts/share-import.png'})
     await switchRoom(p,'My room-')
     assert((await cards(clean))[0].n<100,'the shared canvas did not switch back')
-    await mode(p,1,'preview')
-    assert(await p.isHidden('#liveCount'))
+    await mode(p,1,'live')
+    assert(await p.evaluate(()=>originalPreview===document.querySelector('.glass canvas')))
     assert(await p.isChecked('#follow'))
     assert(await p.isVisible('[data-view=wide][aria-pressed=true]'))
     assert(await clean.evaluate(()=>original===document.querySelector('#render')))
     assert.equal(saved().room,'My room-')
   })
-  console.log('PASS Equibop room changes keep both pages open, roll back failed loads and restore only private previews')
+  console.log('PASS Equibop room changes keep both pages open, roll back failed loads and retain approved displays')
 
   fs.writeFileSync(path.join(data,'Rooms','My room-.glb'),'glTF damaged')
   await p.reload();await p.waitForSelector('[data-ready]')

@@ -141,7 +141,7 @@ const server=createServer((req,res)=>{
         room&&req.headers['x-roomcast-monitor']!==keys.control)return reject(403)
     return rooms.handle(req,res,sessionRoom??'',room?name=>{
       sessionRoom=name
-      monitors.reset(!!name)
+      monitors.setRoom(!!name)
     }:null)
   }
   if(raw==='/track'||raw==='/track/stop'){
