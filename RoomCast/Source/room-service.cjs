@@ -36,8 +36,27 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
     try{names=fs.readdirSync(rooms)}catch{}
     return names.filter(n=>n.endsWith('.glb')).map(n=>n.slice(0,-4)).filter(n=>valid.test(n)).sort()
   }
+  // One controller per Equibop session. Both renderers read the same file
+  // before changing the saved choice or withdrawing any existing displays.
+  let pending=null
+  function cancel(){
+    if(pending?.part)fs.rmSync(pending.part,{force:true})
+    pending=null
+  }
+  function sendRoom(res,src){
+    if(!src){res.writeHead(204);return res.end()}
+    const stat=fs.statSync(src,{throwIfNoEntry:false})
+    if(!stat?.isFile()){res.writeHead(404);return res.end()}
+    res.writeHead(200,{'Content-Type':'model/gltf-binary','Content-Length':stat.size,
+      'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'})
+    fs.createReadStream(src).on('error',()=>res.destroy()).pipe(res)
+  }
+  function stagedRoom(res){
+    if(!pending){res.writeHead(404);return res.end()}
+    sendRoom(res,pending.src)
+  }
   // Importing the same name again replaces that room, so a new version is one step.
-  async function add(req,name){
+  async function add(req,name,paired){
     const size=Number(req.headers['content-length'])
     if(!valid.test(name))return 400
     if(!(size>20&&size<=limit))return 413
@@ -50,6 +69,11 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
         first=false
         done(bad?Object.assign(Error('Not a GLB'),{status:415}):null,chunk)
       }}),fs.createWriteStream(part,{flags:'wx'}))
+      if(paired){
+        cancel()
+        pending={name,part,src:part}
+        return 204
+      }
       fs.renameSync(part,file(name))
     }catch(e){
       fs.rmSync(part,{force:true})
@@ -59,16 +83,36 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
     save({room:name})
     return 204
   }
-  async function handle(req,res,room){
+  async function handle(req,res,room,activate){
     const url=new URL(req.url,'http://local'),name=url.searchParams.get('name')??''
     let status=404,body
     try{
       if(url.pathname==='/rooms/list'){
         status=200
-        body=JSON.stringify({room:read().room,displays:chosen(room),rooms:list()})
+        body=JSON.stringify({room:activate?room:read().room,displays:chosen(room),rooms:list()})
+      }else if(url.pathname==='/rooms/read'){
+        if(name&&!exists(name))status=404
+        else{
+          const src=name&&file(name)
+          if(activate){
+            cancel()
+            pending={name,src}
+          }
+          return sendRoom(res,src)
+        }
+      }else if(url.pathname==='/rooms/cancel'&&activate){
+        cancel()
+        status=204
       }else if(url.pathname==='/rooms/use'){
-        if(!name||exists(name)){save({room:name});status=204}
-      }else if(url.pathname==='/rooms/import')status=await add(req,name)
+        if(activate&&pending?.name!==name)status=409
+        else if(!name||pending?.part||exists(name)){
+          if(pending?.part)fs.renameSync(pending.part,file(name))
+          save({room:name})
+          pending=null
+          activate?.(name)
+          status=204
+        }
+      }else if(url.pathname==='/rooms/import')status=await add(req,name,!!activate)
       else if(url.pathname==='/rooms/display'){
         const slot=url.searchParams.get('slot')
         status=400
@@ -84,6 +128,6 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
       'Cross-Origin-Resource-Policy':'same-origin',...(req.complete?{}:{Connection:'close'})})
     res.end(body)
   }
-  return {handle,read,file}
+  return {handle,read,file,stagedRoom,cancel}
 }
 module.exports={createRoomService}

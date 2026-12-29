@@ -92,13 +92,16 @@ export function openMonitor(action,ready,ended){
 export function receiveMonitors(){
   const slots=[]
   window.addEventListener('pagehide',()=>slots.forEach(s=>s.feed?.abort()),{once:true})
-  return ids=>ids.map((id,i)=>{
-    const s=slots[i]??={id:0,feed:null}
-    if(s.id!==id){
-      s.feed?.abort()
-      s.id=id
-      s.feed=s.id?openMonitor('live/'+s.id,()=>{},()=>{s.feed=null}):null
-    }
-    return s.feed?.revision?s.feed:null
-  })
+  return ids=>{
+    while(slots.length>ids.length)slots.pop().feed?.abort()
+    return ids.map((id,i)=>{
+      const s=slots[i]??={id:0,feed:null}
+      if(s.id!==id){
+        s.feed?.abort()
+        s.id=id
+        s.feed=s.id?openMonitor('live/'+s.id,()=>{},()=>{s.feed=null}):null
+      }
+      return s.feed?.revision?s.feed:null
+    })
+  }
 }

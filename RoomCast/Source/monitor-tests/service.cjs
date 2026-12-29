@@ -130,6 +130,26 @@ test('imported rooms accept any listed display on any of sixteen screens',t=>{
   assert.equal(post('preview/3/303').status,403)
 })
 
+test('room changes revoke live streams, keep stale IDs invalid and restore bedroom restrictions',t=>{
+  const {service,list,post,preview,latest,live}=setup(t)
+  list()
+  const old=preview()
+  latest().send(frame(1))
+  assert.equal(post('show/'+old.id).status,204)
+  const clean=live(old.id)
+  service.reset(true)
+  assert(old.writableEnded&&clean.writableEnded)
+  assert.equal(post('preview/0/202').status,403)
+  list()
+  const custom=preview(0,'202')
+  assert.notEqual(custom.id,old.id)
+  assert.equal(post('show/'+old.id).status,409)
+  service.reset(false)
+  list()
+  assert.equal(post('preview/0/202').status,403)
+  preview()
+})
+
 test('a single private frame stays private until Show, then supports replay and blank revocation',t=>{
   const {post,list,preview,live,latest}=setup(t)
   list()

@@ -16,7 +16,7 @@ const ticket=room?require('node:crypto').randomUUID():null
 const keys=room?{control:require('node:crypto').randomUUID(),clean:require('node:crypto').randomUUID()}:null
 const rooms=require('./room-service.cjs').createRoomService()
 // Both pages of one Equibop session must draw the same room.
-const sessionRoom=room?rooms.read().room:null
+let sessionRoom=room?rooms.read().room:null
 // Only the bedroom ties the built-in display to its laptop.
 const monitors=room?require('./monitor-service.cjs').createMonitorService(native,{anySlot:!!sessionRoom}):null
 const service=room||process.argv.includes('--serve')
@@ -139,7 +139,10 @@ const server=createServer((req,res)=>{
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||
         req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='rooms'||
         room&&req.headers['x-roomcast-monitor']!==keys.control)return reject(403)
-    return rooms.handle(req,res,sessionRoom??'')
+    return rooms.handle(req,res,sessionRoom??'',room?name=>{
+      sessionRoom=name
+      monitors.reset(!!name)
+    }:null)
   }
   if(raw==='/track'||raw==='/track/stop'){
     const id=req.headers['x-roomcast-track']
@@ -159,6 +162,10 @@ const server=createServer((req,res)=>{
     const beat=setInterval(()=>res.write(': active\n\n'),15000)
     res.once('close',()=>{clearInterval(beat);if(--connected===0)closeAfter(5000)})
     return
+  }
+  if(raw==='/pending.glb'){
+    if(!room||req.headers['x-roomcast-monitor']!==keys.clean)return reject(403)
+    return rooms.stagedRoom(res)
   }
   const file=raw==='/'||raw==='/control'?'index.html':raw==='/clean'?'clean.html':raw.slice(1)
   if(!/^[a-zA-Z0-9_./-]+$/.test(file)||file.includes('..')||file.startsWith('/'))return reject(400)
@@ -193,6 +200,7 @@ const server=createServer((req,res)=>{
 })
 if(room){
   function endSession(){
+    rooms.cancel()
     monitors.close()
     endTracking()
     server.close()

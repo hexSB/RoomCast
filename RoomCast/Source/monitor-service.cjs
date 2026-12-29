@@ -209,14 +209,19 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
     deliver(feed)
   }
 
-  function close(){
-    closed=true
+  function reset(custom){
+    anySlot=custom
     listing?.stop()
     for(const feed of slots)feed?.stop()
     displays.clear()
   }
 
-  return {handle,close}
+  // Keep sequence monotonic so late requests cannot approve a replacement feed.
+  function close(){
+    closed=true
+    reset(false)
+  }
+  return {handle,reset,close}
 }
 
 module.exports={createMonitorService}

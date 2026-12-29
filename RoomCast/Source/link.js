@@ -4,6 +4,9 @@
 const views=['front','face','across','keys','wide','room','orbit','head']
 const widths=[1280,1920,2560,3840]
 const fields=['yaw','pitch','roll','leanX','leanZ','mouth','smile','blinkL','blinkR','brow']
+// Stage the next view while normal draws continue. Only numeric commands
+// cross the link. The renderer gets the file from the authenticated server.
+const commitRoom=-2,cancelRoom=-3,roomReady=-4,roomFailed=-5,prepareView=-10
 const packetLength=94
 const maxScreens=16 // The first two feed IDs are at 68/69. Any others follow the pose.
 const invalid=()=>{throw Error('Invalid RoomCast scene state')}
@@ -142,12 +145,34 @@ function connection(canvas){
 export function controllerLink(canvas){
   const link=connection(canvas)
   let connected=false,seq=0,busy=false,resume=null
+  let prepared=null,switched=null
+  link.prepare=async view=>{
+    await window.roomCastReady
+    await new Promise((resolve,reject)=>{
+      prepared=ok=>ok?resolve():reject(Error('Shared room could not load'))
+      link.channel.postMessage(prepareView-views.indexOf(view))
+    })
+    return {
+      commit:()=>new Promise(resolve=>{
+        // Keep the picker locked until the first new frame has been drawn.
+        switched={seq:seq+1,resolve}
+        link.channel.postMessage(commitRoom)
+      }),
+      dispose:()=>link.channel.postMessage(cancelRoom)
+    }
+  }
   link.channel.onmessage=({data})=>{
+    if(prepared&&(data===roomReady||data===roomFailed)){
+      prepared(data===roomReady)
+      prepared=null
+      return
+    }
     if(data===0&&seq<=1)connected=true
     else{
       if(data!==seq||!busy)return link.close()
       busy=false
       link.drawn()
+      if(switched?.seq===data){switched.resolve();switched=null}
     }
     if(!busy&&resume){
       const callback=resume
@@ -177,13 +202,33 @@ export function outputLink(canvas,renderer){
     setTimeout(request,350)
   }
   renderer(canvas).then(room=>{
+    let pending=null,loading=false,commit=false
     link.channel.onmessage=async({data})=>{
+      if(Number.isInteger(data)&&data<=prepareView&&data>prepareView-views.length){
+        if(loading||pending)return link.close()
+        loading=true
+        try{pending=await room.prepare(views[prepareView-data])}
+        catch(e){console.error(e)}
+        loading=false
+        if(!link.closed)link.channel.postMessage(pending?roomReady:roomFailed)
+        return
+      }
+      if(pending&&!commit){
+        if(data===commitRoom){commit=true;return}
+        if(data===cancelRoom){pending.dispose();pending=null;return}
+      }
       if(data===-1||busy)return link.close()
       try{
         const state=decodeScene(data)
         if(state.seq!==last+1)return link.close()
         busy=true
         last=state.seq
+        // A previous draw may still have been in flight at commit time.
+        if(commit){
+          pending.commit()
+          pending=null
+          commit=false
+        }
         await room.present(state)
         if(link.closed)return
         busy=false

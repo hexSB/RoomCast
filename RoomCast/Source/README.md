@@ -19,8 +19,10 @@ See the [build instructions](../../README.md) for preparing the local assets and
 
 The bedroom is a set of baked plates over a depth mesh. An imported room is one GLB drawn live for every view. rooms.js reads the seat, one to 16 screens and cameras by name and refuses files that break the [standard](../../.claude/skills/roomcast-room/SKILL.md). room-service.cjs stores the files, the chosen room and the display names used in Equibop. Set `ROOMCAST_DATA` to use another folder. The tests always do.
 
+The studio prepares the new room in a detached group and swaps it into the existing WebGL scene. In Equibop the controller stages a file on the session server. The clean page reads it with its own role key while drawing the old room. Only after both pages are ready does the server save the choice, revoke old feeds and change the monitor rules. The next pose draws the new scene. A failed load leaves the current room and displays active.
+
 - Run node check-room.mjs room.glb [folder] after packaging to import a room and photograph all eight views with a numbered card on each monitor.
-- Run node room-test.mjs after packaging for refusals, screen placement, rooms with one and seven screens, request checks, reopening, the paired Equibop pages and the fallback for a damaged file.
+- Run node room-test.mjs after packaging for refusals, screen placement, rooms with up to 16 screens, request checks, reopening, camera and call continuity, live switches on both Equibop pages, failed switches and the fallback for a damaged file.
 
 ## Camera output
 

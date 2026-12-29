@@ -272,44 +272,30 @@ async function getCutaway() {
   return group
 }
 
-// Shared 3D renderer. It only consumes solved scene data and local room assets.
-// Importing this function alone excludes the interactive studio from the output.
-export async function makeRenderer(canvas,strict=true){
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'})
-  if(strict)renderer.debug.onShaderError=()=>{throw Error('Room shader failed')}
-  renderer.outputColorSpace=T.SRGBColorSpace
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFSoftShadowMap
-  renderer.setClearColor(0x0d121b)
-  renderer.setSize(1920,1080,false)
-  const scene=new T.Scene()
-  const surround=makeSurround()
-  scene.add(surround)
-  const sky=new T.HemisphereLight(0xf5ebff,0xe0d6ed,1.47)
-  const key=new T.DirectionalLight(0xffdcc5,1.48)
-  key.position.set(-1.31,2.78,-1.46);key.target.position.set(0,.865,0)
-  key.castShadow=true
-  const shadow=key.shadow
-  shadow.mapSize.set(1024,1024)
-  Object.assign(shadow.camera,{left:-1.13,right:1.13,top:1.13,bottom:-1.13,near:.3,far:6})
-  shadow.camera.updateProjectionMatrix()
-  shadow.bias=-.00025;shadow.normalBias=.005
-  const screen=new T.DirectionalLight(0x87c8ff,1.45)
-  screen.position.set(1.19,.14,-2.8)
-  const rim=new T.DirectionalLight(0xffc59a,1.36)
-  rim.position.set(-.84,1.58,1.45)
-  const bounce=new T.DirectionalLight(0xb19cff,.66)
-  bounce.position.set(.9,2.05,.9)
-  scene.add(sky,key,key.target,screen,rim,bounce)
-  // A damaged room must never lock the user out. Fall back to the bedroom.
-  let custom=null,problem=''
-  try{custom=await loadRoom()}catch(e){
-    console.error(e)
-    problem=e instanceof RoomError?e.message:'Your room could not load, so the bedroom is shown. Import it again.'
+// Each room owns its geometry, display textures and baked views. The avatar,
+// camera output and WebGL context stay alive across changes.
+function release(root){
+  const resources=new Set()
+  root.traverse(node=>{
+    if(node.geometry)resources.add(node.geometry)
+    if(node.skeleton)resources.add(node.skeleton)
+    for(const material of [node.material].flat()){
+      if(!material)continue
+      resources.add(material)
+      for(const value of Object.values(material))if(value?.isTexture)resources.add(value)
+    }
+  })
+  for(const item of resources){
+    item.dispose()
+    if(item.isTexture)item.image?.close?.()
   }
-  const [cams,avatar,mouseModel,right,depth]=await Promise.all([load('views.json').then(r=>r.json()),loadSakurada(),makeMouse(),
-    ...(custom?[]:[staticMonitor(),load('contact.bin').then(r=>r.arrayBuffer())])])
-  scene.add(avatar.root,mouseModel,custom?custom.root:right)
+}
+
+async function environment(custom,cams,renderer){
+  const scene=new T.Group(),surround=makeSurround()
+  const [right,depth]=custom?[]:await Promise.all([staticMonitor(),load('contact.bin').then(r=>r.arrayBuffer())])
+  scene.add(surround,custom?custom.root:right)
+  let disposed=false
   // The bedroom is a set of baked pictures over this depth mesh. Imported rooms are real 3D.
   const {group:contact,select}=custom?{}:occluder(depth)
   if(contact)scene.add(contact)
@@ -318,7 +304,7 @@ export async function makeRenderer(canvas,strict=true){
   const power=custom?custom.screens.map(({w,h})=>Math.min(4,8.4*w*h)):[.56,1.62]
   const meters=displays.map(({group},i)=>monitorLight(scene,group,power[i],i%2?0xa480a6:0x395380))
   const blocker=contact?.children[0],depthOnly=blocker?.material
-  const shaded=nightDesk(custom?[]:meters)
+  const shaded=custom?null:nightDesk(meters)
   let camera, view='front', sequence=0, cutaway=null, pending=null
   const orbitBackground=new T.Color(0x0c1320)
   const textures=new Map()
@@ -330,6 +316,7 @@ export async function makeRenderer(canvas,strict=true){
       if(!cutaway&&!custom){
         pending??=getCutaway().catch(e=>{pending=null;throw e})
         cutaway=await pending
+        if(disposed){release(cutaway);return false}
         if(!cutaway.parent){cutaway.visible=false;scene.add(cutaway)}
       }
       next=new T.PerspectiveCamera(41,ratio,.02,52)
@@ -364,26 +351,16 @@ export async function makeRenderer(canvas,strict=true){
     }
     const orbit=name==='orbit'
     camera=next;view=name
-    canvas.dataset.orbit=String(name==='orbit')
     if(cutaway)cutaway.visible=orbit
     if(contact)contact.visible=!orbit
-    surround.material.uniforms.roomMap.value=shaded.uniforms.roomMap.value=texture
-    surround.material.uniforms.head.value=shaded.uniforms.head.value=head
-    avatar.view(name)
-    const extent=orbit?3.32:1.13
-    Object.assign(shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent})
-    shadow.camera.updateProjectionMatrix()
+    for(const mat of [surround.material,shaded]){
+      if(!mat)continue
+      mat.uniforms.roomMap.value=texture
+      mat.uniforms.head.value=head
+    }
     return true
   }
-  await change('front')
-  function quality(width) {
-    if(canvas.width===width)return
-    renderer.setSize(width,width/ratio,false)
-    renderer.shadowMap.enabled=width!==1280
-    if(contact)contact.children[1].visible=width!==1280
-  }
-  function render(pose,mouse,t,dt,screens,dark=false,preview=true) {
-    if(strict && renderer.getContext().isContextLost())throw Error('Room context lost')
+  function update(world,screens,dark,t,dt,preview){
     displays.forEach(({show,video},i)=>{
       show(screens?.[i])
       meters[i].update(dark,video,t,dt)
@@ -395,7 +372,7 @@ export async function makeRenderer(canvas,strict=true){
     if(!orbit)select(camera,head)
     surround.visible=!orbit&&(head||dark)
     surround.material.uniforms.dark.value=dark
-    scene.background=orbit?orbitBackground:surround.visible?null:surround.material.uniforms.roomMap.value
+    world.background=orbit?orbitBackground:surround.visible?null:surround.material.uniforms.roomMap.value
     if(blocker)blocker.material=dark?shaded:depthOnly
     custom?.dark(dark)
     if(orbit&&cutaway)for(const child of cutaway.children){
@@ -406,6 +383,98 @@ export async function makeRenderer(canvas,strict=true){
         mat.emissiveIntensity=dark?0:mat.userData.daylight
       }
     }
+  }
+  function dispose(){
+    disposed=true
+    sequence++
+    scene.removeFromParent()
+    if(blocker)blocker.material=depthOnly
+    shaded?.dispose()
+    for(const texture of textures.values())texture.dispose()
+    release(scene)
+  }
+  return {scene,custom,contact,meters,change,update,dispose,cancelChange(){sequence++},
+    get camera(){return camera},get view(){return view}}
+}
+
+// Shared 3D renderer. It only consumes solved scene data and local room assets.
+// Importing this function alone excludes the interactive studio from the output.
+export async function makeRenderer(canvas,strict=true){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'})
+  if(strict)renderer.debug.onShaderError=()=>{throw Error('Room shader failed')}
+  renderer.outputColorSpace=T.SRGBColorSpace
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFSoftShadowMap
+  renderer.setClearColor(0x0d121b)
+  renderer.setSize(1920,1080,false)
+  const scene=new T.Scene()
+  const sky=new T.HemisphereLight(0xf5ebff,0xe0d6ed,1.47)
+  const key=new T.DirectionalLight(0xffdcc5,1.48)
+  key.position.set(-1.31,2.78,-1.46);key.target.position.set(0,.865,0)
+  key.castShadow=true
+  const shadow=key.shadow
+  shadow.mapSize.set(1024,1024)
+  Object.assign(shadow.camera,{left:-1.13,right:1.13,top:1.13,bottom:-1.13,near:.3,far:6})
+  shadow.camera.updateProjectionMatrix()
+  shadow.bias=-.00025;shadow.normalBias=.005
+  const screen=new T.DirectionalLight(0x87c8ff,1.45)
+  screen.position.set(1.19,.14,-2.8)
+  const rim=new T.DirectionalLight(0xffc59a,1.36)
+  rim.position.set(-.84,1.58,1.45)
+  const bounce=new T.DirectionalLight(0xb19cff,.66)
+  bounce.position.set(.9,2.05,.9)
+  scene.add(sky,key,key.target,screen,rim,bounce)
+  // A damaged room must never lock the user out. Fall back to the bedroom.
+  let custom=null,problem=''
+  try{custom=await loadRoom()}catch(e){
+    console.error(e)
+    problem=e instanceof RoomError?e.message:'Your room could not load, so the bedroom is shown. Import it again.'
+  }
+  const [cams,avatar,mouseModel]=await Promise.all([load('views.json').then(r=>r.json()),loadSakurada(),makeMouse()])
+  scene.add(avatar.root,mouseModel)
+  let active
+  function useView(){
+    const {view}=active
+    canvas.dataset.orbit=String(view==='orbit')
+    avatar.view(view)
+    const extent=view==='orbit'?3.32:1.13
+    Object.assign(shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent})
+    shadow.camera.updateProjectionMatrix()
+  }
+  async function change(name){
+    const current=active
+    if(!await current.change(name)||current!==active)return false
+    useView()
+    return true
+  }
+  async function prepare(custom,view){
+    const next=await environment(custom,cams,renderer)
+    try{await next.change(view)}catch(e){next.dispose();throw e}
+    return {
+      dispose:next.dispose,
+      commit(){
+        active?.dispose()
+        active=next
+        scene.add(active.scene)
+        if(active.contact)active.contact.children[1].visible=renderer.shadowMap.enabled
+        useView()
+      }
+    }
+  }
+  const initial=await prepare(custom,'front')
+  initial.commit()
+  function quality(width) {
+    if(canvas.width===width)return
+    renderer.setSize(width,width/ratio,false)
+    renderer.shadowMap.enabled=width!==1280
+    if(active.contact)active.contact.children[1].visible=width!==1280
+  }
+  function render(pose,mouse,t,dt,screens,dark=false,preview=true) {
+    if(strict && renderer.getContext().isContextLost())throw Error('Room context lost')
+    const {camera,view,meters}=active
+    active.update(scene,screens,dark,t,dt,preview)
+    if(!preview)return
+    const orbit=view==='orbit'||!!active.custom
     key.intensity=dark?.035:orbit?1.38:1.48
     rim.intensity=dark?.18:orbit?1.12:1.36
     sky.intensity=dark?.12:orbit?1.13:1.47
@@ -418,7 +487,8 @@ export async function makeRenderer(canvas,strict=true){
     renderer.render(scene,camera)
   }
   async function present(frame,screens) {
-    if(view!==frame.view && !await change(frame.view))throw Error('Room view interrupted')
+    if(active.view!==frame.view && !await change(frame.view))throw Error('Room view interrupted')
+    const {view,camera}=active
     if(canvas.width!==frame.width)quality(frame.width)
     if(view==='orbit'||view==='head'){
       if(view==='orbit')camera.position.fromArray(frame.position)
@@ -426,7 +496,8 @@ export async function makeRenderer(canvas,strict=true){
     }
     render(frame.pose,frame.mouse,frame.t,frame.dt,screens,frame.darkRoom)
   }
-  return {scene,change,quality,render,present,custom:custom?.screens.length??0,problem,get camera(){return camera},get view(){return view}}
+  return {scene,change,quality,render,present,prepare,cancelChange:()=>active.cancelChange(),problem,get custom(){return active.custom?.screens.length??0},
+    get camera(){return active.camera},get view(){return active.view}}
 }
 
 export async function makeStage(canvas,publish=null){
@@ -439,8 +510,12 @@ export async function makeStage(canvas,publish=null){
     darkRoom:false,desk:null,screens:Array(room.custom||2).fill(null)}
   async function change(name){
     if(!await room.change(name))return false
+    bindControls()
+    return true
+  }
+  function bindControls(){
     controls?.dispose();controls=null
-    if(name==='orbit'){
+    if(room.view==='orbit'){
       controls=new OrbitControls(room.camera,canvas)
       controls.target.set(-.16,.94,.04)
       controls.maxDistance=6.44;controls.minDistance=.3
@@ -455,7 +530,15 @@ export async function makeStage(canvas,publish=null){
       controls.enableDamping=true;controls.dampingFactor=.18
       controls.update()
     }
-    return true
+  }
+  async function prepare(custom){
+    room.cancelChange() // Ignore a slow bedroom plate requested just before the switch.
+    const next=await room.prepare(custom,room.view)
+    return {dispose:next.dispose,commit(){
+      next.commit()
+      input.screens=Array(room.custom||2).fill(null)
+      bindControls()
+    }}
   }
   function draw(now,preview=true){
     const view=room.view
@@ -482,5 +565,5 @@ export async function makeStage(canvas,publish=null){
     if(publish)publish({pose,mouse,t,dt,view,width:canvas.width,camera:room.camera,
       darkRoom:input.darkRoom,feeds:screens.map(s=>s?.revision?s.id:0)})
   }
-  return {change,draw,input,custom:room.custom,problem:room.problem,wave(){waving=performance.now()},quality:room.quality}
+  return {change,draw,prepare,input,get view(){return room.view},get custom(){return room.custom},problem:room.problem,wave(){waving=performance.now()},quality:room.quality}
 }

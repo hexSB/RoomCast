@@ -60,7 +60,6 @@ export function connectActivity(input,hint){
 }
 
 export function setupDesk(input,hint){
-  const disconnectActivity=connectActivity(input,hint)
   const help=id('deskHelp'),helpText=help.textContent
   const slots=Array.from(document.querySelectorAll('.monitor'),card=>({
     card,glass:card.querySelector('.glass'),state:card.querySelector('small'),
@@ -125,7 +124,7 @@ export function setupDesk(input,hint){
       if(!track||track.readyState==='ended'){clear(i);return}
       track.onended=()=>{if(s.video===v)clear(i)}
       track.onmute=()=>{if(s.video===v){input.screens[i]=null;update()}}
-      track.onunmute=update
+      track.onunmute=()=>{if(s.video===v)update()}
       if(track.getSettings().displaySurface==='monitor')
         note('A full display can include notifications. Move RoomCast off that display to avoid a repeating image.')
       update()
@@ -156,8 +155,5 @@ export function setupDesk(input,hint){
   }
   id('stopScreens').onclick=stopScreens
   update()
-  return {
-    stopScreens,
-    close(){stopScreens();disconnectActivity()}
-  }
+  return {stopScreens}
 }

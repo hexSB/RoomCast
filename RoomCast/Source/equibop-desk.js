@@ -1,4 +1,3 @@
-import {connectActivity} from './desk-live.js'
 import {monitorRequest,openMonitor} from './monitor-stream.js'
 import {roomRequest} from './rooms.js'
 const id=name=>document.getElementById(name)
@@ -9,7 +8,7 @@ const failure={
   6:'Display paused. Its image has been removed. Choose it again to resume.'
 }
 export function setupEquibopDesk(input,hint,custom){
-  const disconnectActivity=connectActivity(input,hint)
+  let reconnecting=true
   const help=id('deskHelp'),chooser=id('displayList')
   const note=text=>{
     help.classList.toggle('alert',!!text)
@@ -85,6 +84,7 @@ export function setupEquibopDesk(input,hint,custom){
     update()
   }
   async function choose(s){
+    reconnecting=false
     cancelList()
     note('')
     const pending=listing=new AbortController()
@@ -144,6 +144,7 @@ export function setupEquibopDesk(input,hint,custom){
     }
   }
   function stopScreens(){
+    reconnecting=false
     cancelList()
     for(const slot of slots)clear(slot)
     note('')
@@ -158,11 +159,11 @@ export function setupEquibopDesk(input,hint,custom){
   async function reconnect(){
     await window.roomCastReady
     const {displays:names}=await (await roomRequest('list')).json()
-    if(!names.some(Boolean)||listing||slots.some(s=>s.feed))return
+    if(!reconnecting||!names.some(Boolean))return
     const r=await monitorRequest('list')
     if(!r.ok)return
     const displays=await r.json()
-    if(listing)return
+    if(!reconnecting)return
     const used=new Set()
     for(const s of slots){
       // Two identical monitors share a name, so give each screen its own first.
@@ -174,8 +175,5 @@ export function setupEquibopDesk(input,hint,custom){
     }
   }
   reconnect().catch(console.error)
-  return {
-    stopScreens,cancelList,
-    close(){stopScreens();disconnectActivity()}
-  }
+  return {stopScreens,cancelList}
 }
