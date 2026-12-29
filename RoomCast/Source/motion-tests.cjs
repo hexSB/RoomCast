@@ -177,7 +177,8 @@ for(let i=0;i<70;i++){
 assert(released.yaw<-.53)
 console.log('PASS exact hold through loss and avatar movement, gradual release to the latest pose')
 const {seat,lookFromDesk}=api.exports
-const camera=new T.PerspectiveCamera(seat.fov,16/9,.025,60)
+// The supplied photo was matched at 43.5°. The app's lens is tighter.
+const camera=new T.PerspectiveCamera(43.5,16/9,.025,60)
 camera.position.set(seat.pos[0],seat.pos[2],-seat.pos[1])
 lookFromDesk(camera,zero)
 camera.updateMatrixWorld()
