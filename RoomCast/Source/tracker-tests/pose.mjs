@@ -143,6 +143,25 @@ const bounded = samples(1800, hand('Left', -1, 2.5, { size: 4 })).leftHand;
 assert.ok(bounded.x >= -.61 && bounded.y <= 1.62 && bounded.z >= -.51 && bounded.z <= -.14);
 console.log('PASS perspective, depth, skipped vs missing frames and invalid or extreme coordinates');
 
+// A hand can hide the face. The head holds still and the hands go on, for at most two seconds.
+mapper.reset();
+const hidden = (time, hands) => mapper.measure({ faceLandmarks: [] }, hands, 640, 480, time);
+assert.equal(hidden(0, detect(left)), null);
+measure(raw, null, 100);
+const turned = raw.clone().multiply(rotate(0, .3, 0));
+const shown = measure(turned, detect(left), 133);
+const behind = hidden(166, detect(left));
+assert.equal(behind.yaw, shown.yaw);
+expectPose(behind.leftHand, shown.leftHand);
+assert.equal(behind.rightHand, null);
+assert.equal(hidden(200, detect()), null);
+assert.ok(hidden(2133, detect(left)));
+assert.equal(hidden(2134, detect(left)), null);
+measure(raw, null, 2200);
+mapper.reset();
+assert.equal(hidden(2233, detect(left)), null);
+console.log('PASS hands go on while the face is hidden');
+
 // Rotate identical digit chains out of the image plane. Only the bent
 // digit should move, even when the detector reverses the order of hands.
 function digitPose(closed, tilt) {

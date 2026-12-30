@@ -1,4 +1,5 @@
 // The steps around the models, ported from MediaPipe 0.10.32 (Apache-2.0) so both trackers agree.
+// How hands are followed from one picture to the next is changed, which loses fewer. Check it with tracker-tests/hands-bench.mjs.
 // Float and double follow the original. Its calculators are named where they are not obvious.
 #define _USE_MATH_DEFINES
 #include "tracker-gpu.h"
@@ -15,6 +16,7 @@ using std::max;
 using std::vector;
 struct Rect { float x,y,w,h,angle; };                  // Centre and size as parts of the picture.
 struct Found { float score,x,y,w,h; float key[7][2]; }; // Corner and size.
+struct Track { Rect crop; float x,y; };                  // Where to look next and the last palm centre.
 struct Low { float raw,smooth; bool used; };
 struct Filter { Low value,speed; };
 
@@ -34,9 +36,11 @@ static const char *const Shapes[52]={"_neutral","browDownLeft","browDownRight","
 static std::wstring models;
 static bool handsOpen,hasFace;
 static Rect face;
-static vector<Rect> hands;
+static vector<Track> hands;
+static float brightness; // Of the face, 0-255
 static Filter filters[Landmarks][3];
-static int64_t filtered;
+static int64_t filtered,faceAt,lostAt;
+static bool searched;
 static vector<float> canonical; // x,y,z,u,v for each face landmark
 static vector<std::pair<int,float>> weights;
 static int W,H;
@@ -109,7 +113,29 @@ void gpuClose() {
     hands.clear();
     canonical.clear();
     weights.clear();
-    filtered=0;
+    filtered=faceAt=lostAt=0;
+    brightness=0;
+}
+
+// Both hand models miss far more in a dark, noisy picture. Brighten one by its face and average the noise a little.
+static const uint8_t *light(const uint8_t *rgba) {
+    static vector<uint8_t> lit;
+    float sum=0;
+    int seen=0;
+    if (hasFace) for (int i=0;i<256;i++) {
+        int x=int((face.x+(i%16/15.f-.5f)*face.w/2)*W),y=int((face.y+(i/16/15.f-.5f)*face.h/2)*H);
+        if (x<0 || y<0 || x>=W || y>=H) continue;
+        const uint8_t *p=rgba+(size_t(y)*W+x)*4;
+        sum+=.3f*p[0]+.59f*p[1]+.11f*p[2];
+        seen++;
+    }
+    if (seen) brightness+=(sum/seen-brightness)*(brightness?.1f:1);
+    if (!brightness || brightness>75) return rgba;
+    unsigned gain=unsigned(256*min(2.5f,90/brightness));
+    size_t row=size_t(W)*4;
+    lit.assign(rgba,rgba+row*H);
+    for (size_t i=0;i+row+4<row*H;i++) lit[i]=uint8_t(min(255u,(unsigned(rgba[i])+rgba[i+4]+rgba[i+row]+rgba[i+row+4])*gain>>10));
+    return lit.data();
 }
 
 // ---- Regions of the picture ----
@@ -324,12 +350,30 @@ static void pose(const Point *points,float *matrix) {
     for (int i=0;i<16;i++) matrix[i]=out[i];
 }
 
+static void readFace(Point *points,int64_t ms,float *matrix) {
+    Map map(face);
+    const float *raw=netOutput(FaceMesh,0);
+    float x0=INFINITY,x1=std::numeric_limits<float>::min(),y0=INFINITY,y1=x1;
+    for (int i=0;i<Landmarks;i++,raw+=3) {
+        Point p=points[i]=map(raw[0]/256,raw[1]/256,raw[2]/256);
+        x0=min(x0,p.x);x1=max(x1,p.x);y0=min(y0,p.y);y1=max(y1,p.y);
+    }
+    Found next{0,x0,y0,x1-x0,y1-y0,{{points[33].x,points[33].y},{points[263].x,points[263].y}}};
+    face=grow(region(next,0,1,0),1.5f,0,true);
+    steady(points,ms);
+    pose(points,matrix);
+    float *input=netInput(FaceShapes);
+    for (int i:Subset) { *input++=points[i].x*W;*input++=points[i].y*H; }
+}
+
 // ---- Hands ----
 
-struct Hand { Rect from,next; Point image[21],world[21]; Category side; };
+struct Hand { Rect from,next; Point image[21],world[21]; Category side; float x,y; };
 
-static bool readHand(int net,Hand &hand) {
-    if (!(*netOutput(net,1)>.5f)) return false;
+static float away(const Point &p,const Point &q) { return std::hypot((p.x-q.x)*W,(p.y-q.y)*H); }
+static float palmSize(const Point *p) { return max(max(away(p[0],p[5]),away(p[5],p[17])),away(p[17],p[0])); }
+
+static bool readHand(int net,Hand &hand,const Track *before) {
     const float *raw=netOutput(net,0),*world=netOutput(net,3);
     Map map(hand.from);
     map.z=hand.from.w; // Only the face graph counts the rotation in its depth.
@@ -340,6 +384,11 @@ static bool readHand(int net,Hand &hand) {
         hand.world[i]={};
         hand.world[i].x=c*world[0]-s*world[1];hand.world[i].y=s*world[0]+c*world[1];hand.world[i].z=world[2];
     }
+    hand.x=(p[0].x+p[5].x+p[9].x+p[13].x+p[17].x)/5;
+    hand.y=(p[0].y+p[5].y+p[9].y+p[13].y+p[17].y)/5;
+    // A hand that is already followed may blur. A mouth can pass for a new hand.
+    bool onFace=std::fabs(hand.x-face.x)<face.w/3 && std::fabs(hand.y-face.y)<face.h/3;
+    if (!(*netOutput(net,1)>(before?onFace?.5f:.2f:onFace?.8f:.5f))) return false;
     float right=*netOutput(net,2),left=1.-right;
     hand.side=left>right?Category{1,left,"Left","Left"}:Category{0,right,"Right","Right"};
 
@@ -362,23 +411,41 @@ static bool readHand(int net,Hand &hand) {
     });
     hand.next=grow({(turned.x*std::cos(angle)-turned.y*std::sin(angle)+W*flat.x)/W,(turned.x*std::sin(angle)+turned.y*std::cos(angle)+H*flat.y)/H,
         turned.w/W,turned.h/H,angle},2,-.1f,true);
+    if (before) {
+        // Look where a moving hand is going, in a slightly larger region.
+        Rect &next=hand.next;
+        float dx=.7f*(hand.x-before->x),dy=.7f*(hand.y-before->y),wider=1+.3f*min(1.f,2*std::hypot(dx*W,dy*H)/(next.w*W));
+        next.x+=max(-.3f*next.w,min(.3f*next.w,dx));
+        next.y+=max(-.3f*next.h,min(.3f*next.h,dy));
+        next.w*=wider;next.h*=wider;
+    }
     return true;
 }
 
 // HandLandmarksDeduplicationCalculator
 static bool same(const Hand &a,const Hand &b) {
-    auto away=[](const Point &p,const Point &q){ return std::hypot((p.x-q.x)*W,(p.y-q.y)*H); };
-    auto size=[&](const Point *p){ return max(max(away(p[0],p[5]),away(p[5],p[17])),away(p[17],p[0])); };
     auto bounds=[](const Point *p) {
         auto x=std::minmax_element(p,p+21,[](const Point &a,const Point &b){ return a.x<b.x; });
         auto y=std::minmax_element(p,p+21,[](const Point &a,const Point &b){ return a.y<b.y; });
         float w=x.second->x-x.first->x,h=y.second->y-y.first->y;
         return Rect{x.first->x+w/2,y.first->y+h/2,w,h,0};
     };
-    float limit=max(size(a.image),size(b.image))*.2f;
+    float limit=max(palmSize(a.image),palmSize(b.image))*.2f;
     int close=0;
     for (int i=0;i<21;i++) close+=away(a.image[i],b.image[i])<limit;
     return close>=10 && overlap(bounds(a.image),bounds(b.image))>.2f;
+}
+
+// MediaPipe compares regions here, which refuses a hand close to the other one.
+static bool same(const Hand &a,const Found &palm) {
+    float sum=0;
+    int k=0;
+    for (int i:{0,5,9,13,17,1,2}) {
+        Point p{};
+        p.x=palm.key[k][0];p.y=palm.key[k++][1];
+        sum+=away(a.image[i],p)/7;
+    }
+    return sum<palmSize(a.image)/2;
 }
 
 // ---- One picture ----
@@ -396,72 +463,74 @@ bool gpuTrack(const uint8_t *rgba,int width,int height,int64_t ms,bool wantHands
         if (!openModels(L"hand_landmarker.task",{{HandFind,"hand_detector.tflite"},{HandMesh,"hand_landmarks_detector.tflite"}})) return false;
         handsOpen=true;
     }
+    rgba=light(rgba);
+    bool faceSeen=hasFace;
     if (!hasFace) {
         if (!netRun(rgba,W,H,{{FaceFind,crop(whole(),128)}})) return false;
         rgba=nullptr;
         auto faces=detections(FaceFind,128,6,.5f);
-        if (faces.empty()) { filtered=0;return true; }
-        face=grow(region(faces[0],0,1,0),1.5f,0,false);
+        if ((faceSeen=!faces.empty())) face=grow(region(faces[0],0,1,0),1.5f,0,false);
+        else {
+            filtered=0;
+            // A hand in front of the face hides it, so hands go on for a while without one.
+            if (ms-faceAt>2000) { hands.clear();return true; }
+        }
     }
 
     // The regions come from the last picture, so face and hands can go to the graphics card together.
-    vector<Job> jobs{{FaceMesh,crop(face,256)}};
+    vector<Job> jobs;
+    if (faceSeen) jobs.push_back({FaceMesh,crop(face,256)});
     size_t known=wantHands?hands.size():0;
-    for (size_t i=0;i<known;i++) jobs.push_back({HandMesh+int(i),crop(hands[i],224)});
-    if (wantHands && known<2) jobs.push_back({HandFind,crop(whole(),192)});
+    for (size_t i=0;i<known;i++) jobs.push_back({HandMesh+int(i),crop(hands[i].crop,224)});
+    // Beside one steady hand, every other picture is enough to notice the second.
+    searched=wantHands && known<2 && (!known || ms-lostAt<=300 || !searched);
+    if (searched) jobs.push_back({HandFind,crop(whole(),192)});
+    if (jobs.empty()) return true;
     if (!netRun(rgba,W,H,jobs)) return false;
-    hasFace=1/(1+std::exp(-*netOutput(FaceMesh,1)))>.5f;
-    if (!hasFace) { filtered=0;return true; }
-
-    Map map(face);
-    const float *raw=netOutput(FaceMesh,0);
-    float x0=INFINITY,x1=std::numeric_limits<float>::min(),y0=INFINITY,y1=x1;
-    for (int i=0;i<Landmarks;i++,raw+=3) {
-        Point p=points[i]=map(raw[0]/256,raw[1]/256,raw[2]/256);
-        x0=min(x0,p.x);x1=max(x1,p.x);y0=min(y0,p.y);y1=max(y1,p.y);
-    }
-    Found next{0,x0,y0,x1-x0,y1-y0,{{points[33].x,points[33].y},{points[263].x,points[263].y}}};
-    face=grow(region(next,0,1,0),1.5f,0,true);
-    steady(points,ms);
-    pose(points,matrix);
-
-    float *input=netInput(FaceShapes);
-    for (int i:Subset) { *input++=points[i].x*W;*input++=points[i].y*H; }
-    jobs={{FaceShapes,{}}};
-    size_t total=known;
-    if (wantHands) {
-        for (size_t i=0;i<known;i++) found[i].from=hands[i];
-        if (known<2) {
-            auto palms=detections(HandFind,192,7,.3f);
-            if (palms.size()>2) palms.resize(2);
-            for (auto &palm:palms) {
-                Rect r=grow(region(palm,0,2,90),2.6f,-.5f,true);
-                bool taken=total==2;
-                for (size_t i=0;i<total && !taken;i++) taken=overlap(found[i].from,r)>.5f;
-                if (taken) continue;
-                jobs.push_back({HandMesh+int(total),crop(r,224)});
-                found[total++].from=r;
-            }
-        }
-    }
-    if (!netRun(nullptr,W,H,jobs)) return false;
-    const float *scores=netOutput(FaceShapes,0);
-    for (int i=0;i<52;i++) shapes[i]={i,scores[i],Shapes[i],nullptr};
-    faceList={points,Landmarks};
-    shapeList={shapes,52};
-    matrixList={4,4,matrix};
-    f={&faceList,1,&shapeList,1,&matrixList,1};
-    if (!wantHands) return true;
+    hasFace=faceSeen && 1/(1+std::exp(-*netOutput(FaceMesh,1)))>.5f;
+    jobs.clear();
+    if (hasFace) {
+        faceAt=ms;
+        readFace(points,ms,matrix);
+        jobs.push_back({FaceShapes,{}});
+    } else filtered=0;
 
     uint32_t count=0;
-    for (size_t i=0;i<total;i++) {
-        Hand &hand=found[count];
-        hand.from=found[i].from;
-        if (readHand(HandMesh+int(i),hand) && !(count && same(found[0],hand))) count++;
+    auto add=[&](int net,const Rect &from,const Track *before) {
+        found[count].from=from;
+        if (readHand(net,found[count],before) && !(count && same(found[0],found[1]))) count++;
+    };
+    vector<Rect> fresh;
+    if (wantHands) {
+        for (size_t i=0;i<known;i++) add(HandMesh+int(i),hands[i].crop,&hands[i]);
+        if (count<known) {
+            // Look for a hand that was just lost in the same picture.
+            if (!searched && !netRun(nullptr,W,H,{{HandFind,crop(whole(),192)}})) return false;
+            searched=true;
+            lostAt=ms;
+        }
+        if (searched) for (auto &palm:detections(HandFind,192,7,.3f)) {
+            if (count+fresh.size()==2) break;
+            if (count && same(found[0],palm)) continue;
+            fresh.push_back(grow(region(palm,0,2,90),2.6f,-.5f,true));
+            jobs.push_back({HandMesh+int(fresh.size())-1,crop(fresh.back(),224)});
+        }
     }
+    if (!jobs.empty() && !netRun(nullptr,W,H,jobs)) return false;
+    if (hasFace) {
+        const float *scores=netOutput(FaceShapes,0);
+        for (int i=0;i<52;i++) shapes[i]={i,scores[i],Shapes[i],nullptr};
+        faceList={points,Landmarks};
+        shapeList={shapes,52};
+        matrixList={4,4,matrix};
+        f={&faceList,1,&shapeList,1,&matrixList,1};
+    }
+    if (!wantHands) return true;
+
+    for (size_t i=0;i<fresh.size();i++) add(HandMesh+int(i),fresh[i],nullptr);
     hands.clear();
     for (uint32_t i=0;i<count;i++) {
-        hands.push_back(found[i].next);
+        hands.push_back({found[i].next,found[i].x,found[i].y});
         handList[i]={found[i].image,21};
         worldList[i]={found[i].world,21};
         sideList[i]={&found[i].side,1};

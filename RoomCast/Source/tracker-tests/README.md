@@ -17,4 +17,10 @@ The cadence check drives the camera scheduler with a fake clock. It verifies tha
 
 The native check drives the route used inside RoomCast.exe with a fake host and camera. [tracker-test.cpp](../../Windows/tracker-test.cpp) and [tracker-test.mjs](../../Windows/tracker-test.mjs) compare the native library with the browser runtime on Windows, frame by frame.
 
+To see how well the graphics chip tracks hands in your own clips on a Mac, run
+
+    node tracker-tests/hands-bench.mjs <folder of videos>
+
+It needs ffmpeg and the Xcode command line tools and never opens a camera. For each clip it prints how often one and two hands were found, how often a hand vanished for up to half a second, the left/right changes and the time per picture. Run it from another checkout to compare versions. It has no reference: a wrongly found hand counts as found, so look at the clip too.
+
 Set VERBOSE=1 for browser diagnostics. TensorFlow Lite prints an informational message about XNNPACK when each model starts.

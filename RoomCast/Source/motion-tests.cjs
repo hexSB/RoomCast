@@ -202,11 +202,56 @@ function track(fingers){
 track([0,0,0,0,0,0])
 const point=[1,0,1,1,1,.5]
 const moved=track(point)
-assert(moved.fingers[2]>moved.fingers[3] && moved.fingers[3]>moved.fingers[4])
+assert(moved.fingers[2]===moved.fingers[3] && moved.fingers[3]===moved.fingers[4],'fingers follow together')
 assert(moved.fingers[2]>0 && moved.fingers[2]<1)
 assert.equal(moved.fingers[1],0)
 for(let i=0;i<15;i++)track(point)
 assert(track(point).fingers[2]>.96)
+// A held camera sample per 1/30 s, drawn at any rate. The result is the right hand after each draw.
+function follow(samples,draws=2,desk=()=>null){
+  const filter=createPerformance(),path=[]
+  samples.forEach((rightHand,i)=>{
+    for(let j=1;j<=draws;j++){
+      const t=i/30+j/draws/30
+      path.push(filter({amount:1,turn:1,pose:{rightHand},desk:desk(t)},null,t,1/draws/30,Infinity).pose.rightHand)
+    }
+  })
+  return path
+}
+const at=(count,x)=>Array.from({length:count},(_,i)=>({...palm,x:x(i/30,i)}))
+const scatter=[.7,-1.3,.2,1.6,-.4,-.9,1.1,-1.5,.5,0]
+const deviation=values=>Math.sqrt(values.reduce((sum,v)=>sum+v*v,0)/values.length)
+const still=deviation(follow(at(150,(_,i)=>.3+.002*scatter[i%10])).slice(60).map(h=>h.x-.3))
+assert(still<.0008,'landmark noise '+still)
+const swing=t=>.3+.12*Math.sin(4*Math.PI*t)
+const late=lag=>deviation(follow(at(150,swing)).slice(60).map((h,i)=>h.x-swing((i+60)/60-lag)))
+assert(late(.05)<late(.07)&&late(.03)<.012,'a 2 Hz wave trails by well under 70 ms')
+const stopped=follow(at(60,t=>Math.min(.5,.1+1.5*t))).map(h=>h.x)
+assert(stopped.every((x,i)=>x<=.5+1e-12&&(!i||x>=stopped[i-1]-1e-12)),'overshoot')
+assert(stopped[43]>.495&&stopped[24]<.5)
+const jump=follow(at(30,(_,i)=>i<10?-.3:.3)).map(h=>h.x)
+assert(Math.max(...jump.slice(1).map((x,i)=>x-jump[i]))<.6*.4,'a jump is spread over frames')
+for(const draws of [1,4]){
+  const ends=(path,n)=>path.filter((_,i)=>i%n===n-1).map(h=>h.x)
+  const a=ends(follow(at(90,swing),2),2),b=ends(follow(at(90,swing),draws),draws)
+  assert(Math.max(...a.map((x,i)=>Math.abs(x-b[i])))<.012,'render cadence')
+}
+// Chest height gestures count beside an idle mouse, resting hands do not.
+const busy=t=>({x:.5+(t<2?.2*Math.sin(5*t):0),y:.5})
+const seen=(rest,y)=>follow(Array.from({length:150},(_,i)=>{
+  const height=i<75?rest:y
+  return height&&{...palm,y:height+.012*Math.sin(i*.4)}
+}),2,busy).map(h=>h?.confidence??0)
+for(const [rest,y] of [[null,1],[.93,1.02],[.97,1.05]]){
+  const weights=seen(rest,y)
+  assert(weights.slice(0,150).every(w=>!w)&&weights.slice(180).every(w=>w===1),JSON.stringify([rest,y]))
+}
+assert(seen(.97,.97).every(w=>!w)&&seen(.93,.94).every(w=>!w),'resting hand')
+// Motion blur can hide a hand for a quarter of a second.
+const blurred=follow(Array.from({length:60},(_,i)=>i>=30&&i<38?null:palm))
+assert(blurred.slice(40).every(h=>h.confidence===1))
+assert.equal(follow([palm,...Array(25).fill(null)]).at(-1),null)
+console.log('PASS hand noise, lag, stop, cadence, chest gestures and dropouts',{still,late:late(.035)})
 // Spin through both quaternion hemispheres with stationary wrists.
 const spin=createPerformance()
 let priorWrist
@@ -219,7 +264,7 @@ for(let i=0;i<=240;i++){
   assert(q.angleTo(new T.Quaternion().fromArray(pose.leftHand.rotation))<1e-6)
   if(priorWrist)assert(q.angleTo(priorWrist)<.03)
   const normal=new T.Vector3(0,-1,0).applyQuaternion(q)
-  assert(normal.distanceTo(new T.Vector3(-Math.sin(a),0,-Math.cos(a)))<.06)
+  assert(normal.distanceTo(new T.Vector3(-Math.sin(a),0,-Math.cos(a)))<.09)
   priorWrist=q
 }
 console.log('PASS two independent palm frames across 360 degrees')

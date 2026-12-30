@@ -86,8 +86,20 @@ function makeView(){
   }
 }
 
-// Thumb through little finger, then spread. The outer fingers trail the index.
-const fingerRates=[36,46,41,36,32,39]
+// Landmark noise is small and gestures are large, so catch up faster the
+// further behind. This is the exact step of e'=-(4+gain*|e|)*e with a speed
+// limit. A short second stage hides the steps between camera frames.
+const catchUp=(gap,gain,dt)=>{
+  const still=1-Math.exp(-4*dt)
+  return Math.min(1-(1-still)/(1+gain*gap*still/4),1-Math.exp(-45*dt))
+}
+function steady(value,gain){
+  let lead=value
+  return (sample,dt)=>{
+    lead+=(sample-lead)*catchUp(Math.abs(sample-lead),gain,dt)
+    return value+=(lead-value)*(1-Math.exp(-60*dt))
+  }
+}
 
 // In the rig the fingers extend down local -Z, the palm faces -Y and
 // the index-to-little axis reverses between hands. Use the assigned side,
@@ -96,15 +108,17 @@ function makeHand(side){
   const x=new Vector3(),y=new Vector3(),z=new Vector3(),basis=new Matrix4()
   const rotation=new Quaternion(),target=new Quaternion()
   let oriented=false
-  let last=null,lift=0,weight=0,missing=0,coordinates,digits,raised=false
+  let last=null,lift=0,weight=0,missing=0,coordinates,digits,raised=false,home=.9
   return (hand,desk,working,wave,dt)=>{
     if(hand&&hand.confidence>=.45){
       missing=0
       // A wrist resting near the bottom of the webcam image must not lift
-      // the avatar's hand off the mouse. Require a deliberate raised hand.
+      // the avatar's hand off the mouse. Learn where it sits while working,
+      // slowly because activity is held on for a moment after the hand leaves.
+      if(working)home+=(Math.min(hand.y,.985)-home)*(1-Math.exp(-1.5*dt))
       if(!desk){raised=true;lift=0}
-      else if(working||hand.y<.965){raised=false;lift=0}
-      else if(hand.y>1.035){
+      else if(working||hand.y<home+.02){raised=false;lift=0}
+      else if(hand.y>home+.05){
         lift+=dt
         if(lift>=.085)raised=true
       }else lift=0
@@ -112,12 +126,12 @@ function makeHand(side){
       hand=null
       missing+=dt
       lift=0
-      if(missing>.12)raised=false
+      if(missing>.3)raised=false
     }
     if(working)raised=false
     const goal=wave||(raised&&hand)
     if(goal){
-      if(!last)coordinates=axes.map(k=>follow(goal[k]))
+      if(!last)coordinates=axes.map(k=>steady(goal[k],1200))
       last=goal
     }
     if(!last)return null
@@ -125,7 +139,7 @@ function makeHand(side){
     weight=clamp(weight+dt*(active?1/.23:-1/(working ? .17 : .25)),0,1)
     if(!weight){last=null;digits=null;oriented=false;return null}
     const out={confidence:weight*weight*(3-2*weight)}
-    for(const [i,k] of axes.entries())out[k]=coordinates[i](last[k],dt,wave?39:29,wave?0:.0016)
+    for(const [i,k] of axes.entries())out[k]=coordinates[i](last[k],dt)
     if(last.axes){
       x.fromArray(last.axes.across).multiplyScalar(side)
       z.fromArray(last.axes.back)
@@ -133,13 +147,13 @@ function makeHand(side){
       x.crossVectors(y,z).normalize()
       target.setFromRotationMatrix(basis.makeBasis(x,y,z)).normalize()
       if(!oriented)rotation.copy(target)
-      else rotation.slerp(target,1-Math.exp(-dt*24))
+      else rotation.slerp(target,catchUp(rotation.angleTo(target),200,dt))
       oriented=true
     }else if(wave)oriented=false
     if(oriented)out.rotation=rotation.toArray()
     if(last.fingers){
-      digits??=last.fingers.map(v=>follow(v))
-      out.fingers=digits.map((filter,i)=>clamp(filter(last.fingers[i],dt,fingerRates[i],.015),0,1))
+      digits??=last.fingers.map(v=>steady(v,250))
+      out.fingers=digits.map((filter,i)=>clamp(filter(last.fingers[i],dt),0,1))
     }else digits=null
     return out
   }
