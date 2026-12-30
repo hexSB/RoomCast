@@ -18,7 +18,7 @@ Drag a `.glb` made for RoomCast onto the window, or pick it with **Settings → 
 
 **Source only.** Packaging the app requires an existing RoomCast export with the baked scene and tracking files. Those assets are excluded from this repository.
 
-See the [RoomCast guide](RoomCast/Quick%20start.md), [Equibop integration](RoomCast/Equibop/README.md) and [source notes](RoomCast/Source/README.md). The RoomCast share defaults to **Prefer Clarity**. **Share System Audio** starts off. When enabled it includes other Mac apps, even when their windows are hidden. Equibop and its call audio are left out.
+See the [RoomCast guide](RoomCast/Quick%20start.md), [Equibop integration](RoomCast/Equibop/README.md) and [source notes](RoomCast/Source/README.md). The RoomCast share defaults to **Prefer Clarity**. **Share System Audio** starts on. It includes other Mac apps, even when their windows are hidden. Equibop and its call audio are left out.
 
 ## Rebuild RoomCast from the local assets
 

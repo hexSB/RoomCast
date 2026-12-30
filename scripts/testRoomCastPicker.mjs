@@ -152,11 +152,6 @@ try {
         const selected = await page.$$eval("label[data-checked=true]", labels => labels.map(label => label.textContent));
         assert.deepEqual(selected, ["1080", "60", hint === "detail" ? "Prefer Clarity" : "Prefer Smoothness"]);
     };
-    const enableAudio = async () => {
-        await checkAudio(false);
-        await page.click("input[role=switch]");
-        await checkAudio(true);
-    };
     const shot = async name => {
         if (screenshots) await (await page.$("main")).screenshot({ path: join(screenshots, "picker-fixture-" + name + ".png") });
     };
@@ -185,13 +180,13 @@ try {
     await checkLive(true);
     await see("Share System Audio");
     await see("Includes sounds from other apps, even when hidden. Call audio and sounds from Equibop are left out.");
-    await checkAudio(false);
+    await checkAudio(true);
     assert.equal(await page.$("img"), null);
     await checkPreferences("detail");
     await shot("ready");
     await click("Go Live");
-    assert.deepEqual(await result(), { id: "roomcast:scene", audio: false, includeSources: "None", contentHint: "detail" });
-    assert.equal(await page.evaluate(() => test.settings.audio), false);
+    assert.deepEqual(await result(), { id: "roomcast:scene", audio: true, includeSources: "None", contentHint: "detail" });
+    assert.equal(await page.evaluate(() => test.settings.audio), true);
     assert.deepEqual(await calls(), ["open"]);
 
     await show();
@@ -235,7 +230,7 @@ try {
     await finish("close");
     await finish("open", true);
     await see("Your avatar is ready");
-    await enableAudio();
+    await checkAudio(true);
     await checkPreferences("detail");
     await page.click("label:has(input[value=motion])");
     await click("Back");
@@ -245,7 +240,7 @@ try {
     await click("Open RoomCast");
     await finish("open", true);
     await see("Your avatar is ready");
-    await enableAudio();
+    await checkAudio(true);
     await checkPreferences("motion");
     await page.click("label:has(input[value=detail])");
     await checkPreferences("detail");
@@ -262,7 +257,7 @@ try {
     await click("RoomCast");
     await finish("open", true);
     await see("Your avatar is ready");
-    await checkAudio(false);
+    await checkAudio(true);
     await checkPreferences("detail");
     await page.click("label:has(input[value=motion])");
     await checkPreferences("motion");
@@ -315,7 +310,7 @@ try {
     await finish("open", true);
     await see("Your avatar is ready");
     assert.deepEqual((await calls()).slice(-3), ["open", "close", "open"]);
-    await enableAudio();
+    await checkAudio(true);
     await checkPreferences("detail");
     await shot("audio");
     await click("Go Live");
@@ -329,7 +324,7 @@ try {
     await click("Open RoomCast");
     await finish("open", true);
     await see("Your avatar is ready");
-    await enableAudio();
+    await checkAudio(true);
     await page.evaluate(() => test.endPreview());
     await see("Preview closed");
     await checkLive(false);
@@ -339,7 +334,7 @@ try {
     await see("Your avatar is ready");
     await checkPreferences("detail");
     await page.click("label:has(input[value=motion])");
-    await enableAudio();
+    await checkAudio(true);
     await page.click("input[role=switch]");
     await checkAudio(false);
     await checkPreferences("motion");
