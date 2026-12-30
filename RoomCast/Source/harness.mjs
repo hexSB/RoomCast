@@ -44,11 +44,11 @@ export async function view(p,k){
 
 // Import through the studio. Returns the refusal shown to the user, or nothing.
 export async function importRoom(p,file,pick=()=>p.setInputFiles('#roomFile',file)){
-  await p.evaluate(()=>{window.beforeImport=true;document.getElementById('hint').hidden=true})
+  await p.evaluate(()=>{window.beforeImport=document.getElementById('render');document.getElementById('hint').hidden=true})
   await pick()
-  await p.waitForFunction(()=>!window.beforeImport&&document.body.dataset.ready||
-    !document.getElementById('hint').hidden&&!/^Checking/.test(document.getElementById('hint').textContent),undefined,{timeout:60000})
-  if(await p.evaluate(()=>!!window.beforeImport))return p.innerText('#hint')
+  await p.waitForFunction(()=>!document.getElementById('importRoom').disabled,undefined,{timeout:60000})
+  if(!await p.evaluate(()=>window.beforeImport===document.getElementById('render')))throw Error('Room import replaced the studio')
+  if(await p.isVisible('#hint'))return p.innerText('#hint')
 }
 // Put a numbered card on each monitor, magenta on 1, green on 2, then other colours.
 export async function showCards(p){

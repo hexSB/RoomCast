@@ -16,10 +16,14 @@ const ticket=room?require('node:crypto').randomUUID():null
 const keys=room?{control:require('node:crypto').randomUUID(),clean:require('node:crypto').randomUUID()}:null
 const rooms=require('./room-service.cjs').createRoomService()
 // Both pages of one Equibop session must draw the same room.
-const sessionRoom=room?rooms.read().room:null
+let sessionRoom=room?rooms.read().room:null
 // Only the bedroom ties the built-in display to its laptop.
-const monitors=room?require('./monitor-service.cjs').createMonitorService(native,{anySlot:!!sessionRoom}):null
 const service=room||process.argv.includes('--serve')
+// The app launch carries a fresh capability in the URL fragment. A visit to
+// localhost, including from another browser, cannot start a native capture.
+const studioKey=service?null:require('node:crypto').randomUUID()
+const monitors=room||studioKey?require('./monitor-service.cjs').createMonitorService(native,
+  {anySlot:!room||!!sessionRoom,standalone:!room}):null
 let host,child,shutdown,connected=0
 function activity(res){
   const feed=spawn(native,['--desk-activity'],{stdio:['ignore','pipe','ignore']})
@@ -120,7 +124,23 @@ const server=createServer((req,res)=>{
       return monitors.handle(req,res,role)
     }
   }else if(raw==='/clean'||raw==='/control'||raw==='/clean.html'||raw==='/clean.js')return reject(404)
-  if(!room&&raw.startsWith('/monitors/'))return reject(404)
+  if(!room&&raw.startsWith('/monitors/')){
+    if(!studioKey)return reject(404)
+    if(req.method!=='POST'||req.headers['x-roomcast-monitor']!==studioKey||req.headers.origin!=='http://'+host||
+       req.headers['sec-fetch-site']!=='same-origin'||req.headers['transfer-encoding']||
+       Number(req.headers['content-length']??0)!==0)return reject(403)
+    if(raw==='/monitors/preferences'){
+      const value=req.headers['x-roomcast-choices']
+      if(value!==undefined){
+        try{rooms.screens(JSON.parse(value))}catch{return reject(400)}
+        return reject(204)
+      }
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'})
+      return res.end(JSON.stringify(rooms.screens()))
+    }
+    if(raw!=='/monitors/list'&&!raw.startsWith('/monitors/preview/'))return reject(403)
+    return monitors.handle(req,res,'control')
+  }
   if(raw==='/desk-input'){
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||
         req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='desk')return reject(403)
@@ -139,7 +159,10 @@ const server=createServer((req,res)=>{
     if(req.method!=='POST'||req.headers.origin!=='http://'+host||
         req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-roomcast']!=='rooms'||
         room&&req.headers['x-roomcast-monitor']!==keys.control)return reject(403)
-    return rooms.handle(req,res,sessionRoom??'')
+    return rooms.handle(req,res,sessionRoom??'',room?name=>{
+      sessionRoom=name
+      monitors.setRoom(!!name)
+    }:null)
   }
   if(raw==='/track'||raw==='/track/stop'){
     const id=req.headers['x-roomcast-track']
@@ -159,6 +182,10 @@ const server=createServer((req,res)=>{
     const beat=setInterval(()=>res.write(': active\n\n'),15000)
     res.once('close',()=>{clearInterval(beat);if(--connected===0)closeAfter(5000)})
     return
+  }
+  if(raw==='/pending.glb'){
+    if(!room||req.headers['x-roomcast-monitor']!==keys.clean)return reject(403)
+    return rooms.stagedRoom(res)
   }
   const file=raw==='/'||raw==='/control'?'index.html':raw==='/clean'?'clean.html':raw.slice(1)
   if(!/^[a-zA-Z0-9_./-]+$/.test(file)||file.includes('..')||file.startsWith('/'))return reject(400)
@@ -193,6 +220,7 @@ const server=createServer((req,res)=>{
 })
 if(room){
   function endSession(){
+    rooms.cancel()
     monitors.close()
     endTracking()
     server.close()
@@ -216,7 +244,7 @@ function open(){
     '--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding',
     '--disable-background-timer-throttling','--disable-background-networking',
     '--disable-background-mode','--disable-sync','--disable-extensions',
-    '--window-size=1220,850','--app='+root
+    '--window-size=1220,850','--app='+root+'#displays='+studioKey
   ],{stdio:'ignore'})
   child.on('error',()=>{server.close();process.exitCode=1})
   child.unref()

@@ -1,6 +1,7 @@
 import {makeStage} from './stage.js'
 import {createTracker} from './tracking.js'
-import {setupDesk} from './desk-live.js'
+import {connectActivity,setupDesk} from './desk-live.js'
+import {loadDisplays} from './native-displays.js'
 import {setupEquibopDesk} from './equibop-desk.js'
 import {controllerLink} from './link.js'
 import {makeVideo} from './live-video.js'
@@ -42,7 +43,7 @@ if(link){
   end.querySelector('use').setAttribute('href','#close')
   end.onclick=link.close
 }
-let stage, desk, session='idle', actionTimer, pop=null, stream=null, cameraRequest=0, viewRequest=0, videoTip=''
+let stage, desk, disconnectActivity, session='idle', actionTimer, pop=null, stream=null, cameraRequest=0, viewRequest=0, videoTip=''
 const active=()=>['loading','searching','tracking'].includes(session)
 function hint(text,duration=3300){
   clearTimeout(actionTimer)
@@ -122,7 +123,7 @@ async function startCamera(){
   }
 }
 async function selectView(name){
-  if(!stage)return
+  if(!stage||id('room').disabled)return
   const req=++viewRequest
   try{
     if(name==='orbit'||name==='head')hint('Loading 3D room…',0)
@@ -197,7 +198,8 @@ function toggleVideo(){
 }
 window.addEventListener('pagehide',()=>{
   video.stop()
-  desk?.close()
+  desk?.close?.()
+  disconnectActivity?.()
   releaseFeed()
   if(pop&&!pop.closed)pop.close()
   tracker.stop()
@@ -261,27 +263,38 @@ function applySettings(){
   stage.quality(Number(id('quality').value))
   updateStatus(session)
 }
-function bind(){
+const list=document.querySelector('.monitors'),bedroom=list.cloneNode(true)
+const description=id('deskPanel').querySelector('section p'),bedroomText=description.textContent
+function replaceDesk(next){
+  next?.commit()
+  list.replaceChildren(...bedroom.cloneNode(true).children)
+  description.textContent=bedroomText
   if(stage.custom){
-    id('deskPanel').querySelector('section p').textContent=link?
+    description.textContent=link?
       'Choose a display for any screen. Only Show makes a preview visible to viewers.':
       'Choose a source for any screen. Show makes it visible to viewers.'
-    const list=document.querySelector('.monitors'),card=list.firstElementChild
-    list.replaceChildren(...Array.from({length:stage.custom},()=>card.cloneNode(true)))
-    ;[...list.children].forEach((card,i)=>{
-      card.dataset.screen=i
-      card.querySelector('strong').textContent='Screen '+(i+1)
-      card.querySelector('.remove').setAttribute('aria-label','Disconnect screen '+(i+1))
-    })
+    const card=list.firstElementChild
+    list.replaceChildren(...Array.from({length:stage.custom},(_,i)=>{
+      const copy=card.cloneNode(true)
+      copy.dataset.screen=i
+      copy.querySelector('strong').textContent='Screen '+(i+1)
+      copy.querySelector('.remove').setAttribute('aria-label','Disconnect screen '+(i+1))
+      return copy
+    }))
   }
-  setupRooms({hint,paired:!!link})
+  desk??=link?setupEquibopDesk(stage.input,hint):setupDesk(stage.input,hint)
+  desk.layout(!!stage.custom)
+  if(!link)window.stopRoomCastScreens=desk.stopScreens
+}
+async function bind(){
+  if(!link)await loadDisplays(hint)
+  disconnectActivity=connectActivity(stage.input,hint)
+  replaceDesk()
+  await setupRooms({hint,stage,link,replaceDesk})
   if(stage.problem)hint(stage.problem,12000)
   if(link){
     window.roomCastPreview=visible=>{preview=visible}
-    desk=setupEquibopDesk(stage.input,hint,!!stage.custom)
   }else{
-    desk=setupDesk(stage.input,hint)
-    window.stopRoomCastScreens=desk.stopScreens
     window.detachCall=detachCall
     window.attachCall=attachCall
     id('popout').onclick=showOutput
@@ -350,13 +363,13 @@ async function boot(){
   stage=await makeStage(canvas,link?.publish)
   if(link?.closed)return
   applySettings()
-  bind()
+  await bind()
   tick()
   if(!link)document.addEventListener('visibilitychange',tick)
   if(link)await window.roomCastReady
   id('wait').hidden=true
   document.body.dataset.ready='true'
-  if(!link)canvas.addEventListener('webglcontextlost',()=>{lost=true;video.stop();tracker.stop();desk.close();hint('Graphics paused. Reload to reopen the room.',0)})
+  if(!link)canvas.addEventListener('webglcontextlost',()=>{lost=true;video.stop();tracker.stop();desk.stopScreens();disconnectActivity();hint('Graphics paused. Reload to reopen the room.',0)})
 }
 boot().catch(error=>{
   if(link)return link.close()

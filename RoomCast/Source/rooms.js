@@ -14,6 +14,12 @@ const app=window.chrome?.webview
 const place=name=>'/rooms/'+encodeURIComponent(name)
 async function keep(action,{name},file){
   const rooms=await caches.open('rooms')
+  if(action==='read'){
+    if(!name)return new Response(null,{status:204})
+    const saved=await rooms.match(place(name))
+    if(!saved)throw Error('Room no longer available')
+    return saved
+  }
   if(action==='import')await rooms.put(place(name),new Response(file))
   if(action!=='list')return localStorage.setItem('rc.room',name)
   const names=(await rooms.keys()).map(r=>decodeURIComponent(new URL(r.url).pathname.slice(7))).sort()
@@ -123,46 +129,60 @@ export async function readRoom(data){
 }
 
 // Null means the built-in bedroom.
-export async function loadRoom(){
-  const r=await (app?storedRoom():fetch('room.glb'))
+export async function loadRoom(pending=false){
+  const r=await (pending?fetch('/pending.glb',{headers:{'X-RoomCast-Monitor':monitorKey},signal:AbortSignal.timeout(30000)}):
+    app?storedRoom():fetch('room.glb'))
   if(r.status===204)return null
   if(!r.ok)throw Error('Could not load the room')
   return readRoom(await r.arrayBuffer())
 }
 
-export async function setupRooms({hint,paired}){
+export async function setupRooms({hint,stage,link,replaceDesk}){
   const select=document.getElementById('room'),file=document.getElementById('roomFile'),button=document.getElementById('importRoom')
   let current=''
-  function changed(name){
-    current=select.value=name
-    if(paired)hint('Room saved. End this session and open RoomCast again to use it.',9000)
-    else location.reload()
-  }
   function fail(e){
     select.value=current
     console.error(e)
     hint(e instanceof RoomError?e.message:'This room could not be used. Export it as an uncompressed .glb under 256 MB.',12000)
   }
-  select.onchange=()=>{
-    const name=select.value
-    roomRequest('use',{name}).then(()=>changed(name)).catch(fail)
-  }
-  button.onclick=()=>file.click()
-  async function add(picked){
-    if(!picked||button.disabled)return
-    if(!/\.glb$/i.test(picked.name))return fail(Error('Not a .glb'))
-    button.disabled=true
+  async function change(name,picked){
+    if(button.disabled)return
+    select.disabled=button.disabled=true
     hint('Checking the room…',0)
+    let next,output
     try{
-      await readRoom(await picked.arrayBuffer())
-      const typed=picked.name.replace(/\.glb$/i,'').replace(/[^A-Za-z0-9 _-]+/g,'-').replace(/^[^A-Za-z0-9]+/,'').slice(0,60)||'Room'
-      // Mac and Windows treat "my room" and "My Room" as one file, so keep the saved spelling.
-      const name=[...select.options].find(o=>o.value.toLowerCase()===typed.toLowerCase())?.value??typed
-      await roomRequest('import',{name},picked)
-      if(![...select.options].some(o=>o.value===name))select.add(new Option(name,name))
-      changed(name)
-    }catch(e){fail(e)}
-    button.disabled=false
+      if(picked&&(!/\.glb$/i.test(picked.name)||picked.size>256*1024*1024))throw Error('Invalid room file')
+      const source=picked??await roomRequest('read',{name})
+      const custom=name?await readRoom(await source.arrayBuffer()):null
+      next=await stage.prepare(custom)
+      if(picked)await roomRequest('import',{name},picked)
+      if(link)output=await link.prepare(stage.view)
+      if(!picked||link)await roomRequest('use',{name})
+    }catch(e){
+      output?.dispose()
+      next?.dispose()
+      if(link)await roomRequest('cancel').catch(console.error)
+      fail(e)
+      select.disabled=button.disabled=false
+      return
+    }
+    // Send the commit and swap the local desk in one turn, before the next pose.
+    const drawn=output?.commit()
+    replaceDesk(next)
+    await drawn
+    if(![...select.options].some(o=>o.value===name))select.add(new Option(name,name))
+    current=select.value=name
+    select.disabled=button.disabled=false
+    hint('')
+  }
+  select.onchange=()=>change(select.value)
+  button.onclick=()=>file.click()
+  function add(picked){
+    if(!picked)return
+    const typed=picked.name.replace(/\.glb$/i,'').replace(/[^A-Za-z0-9 _-]+/g,'-').replace(/^[^A-Za-z0-9]+/,'').slice(0,60)||'Room'
+    // Mac and Windows treat "my room" and "My Room" as one file, so keep the saved spelling.
+    const name=[...select.options].find(o=>o.value.toLowerCase()===typed.toLowerCase())?.value??typed
+    change(name,picked)
   }
   file.onchange=()=>{
     const picked=file.files[0]
@@ -179,9 +199,11 @@ export async function setupRooms({hint,paired}){
   })
   addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.hidden=true})
   addEventListener('pointermove',()=>drop.hidden=true) // The pointer only moves again once a drag has ended.
+  select.disabled=button.disabled=true
   try{
     const saved=await (await roomRequest('list')).json()
     for(const name of saved.rooms)select.add(new Option(name,name))
     current=select.value=saved.room
   }catch(e){console.error(e)}
+  select.disabled=button.disabled=false
 }
