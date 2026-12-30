@@ -48,8 +48,8 @@ function makeArm(bones,side,s){
     mouseGrip=grip
     const [base,mid,end]=chains[4]
     base.rotation.set(0,-s*(.47*grip+.94*thumb+.2*(1-lift)),-s*(.37+.04*grip+.46*thumb-.30*lift),'YXZ')
-    mid.rotation.y=-s*(.23*grip+.52*thumb)
-    end.rotation.y=-s*(.13*grip+.38*thumb)
+    mid.rotation.y=-s*(.23*grip+.7*thumb)
+    end.rotation.y=-s*(.13*grip+.75*thumb)
   }
   const socketRest=upper.position.clone()
   const across=V(s,0,0),rest=Q().setFromAxisAngle(V(0,1,0),s*Math.PI/2)

@@ -14,6 +14,6 @@ struct HandResult { const Categories *sides; uint32_t sideCount; const Points *h
 
 // False means this PC has no usable graphics card or it stopped working. Close and use the processor.
 bool gpuOpen(const std::wstring &folder);
-// The results stay valid until the next call. Hands are left empty when there is no face.
+// The results stay valid until the next call. Hands go on for 2 seconds after the face is gone.
 bool gpuTrack(const uint8_t *rgba,int width,int height,int64_t ms,bool hands,FaceResult &f,HandResult &h);
 void gpuClose();

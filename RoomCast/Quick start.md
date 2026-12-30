@@ -62,7 +62,7 @@ Turn on **Settings → Dark room** to light the avatar and desk from the monitor
 2. **Settings → Head POV** starts with **Comfort mode** on. It holds the horizon level, limits turning speed and ignores small tremors. Short tracking gaps hold the last direction, then the camera gradually returns to center.
 3. **Smoothing** starts at 62%. Increase it for steadier movement or decrease it for quicker response. Lower **Sensitivity** to make turns smaller. Set **View angle** below 0° to include more keyboard while facing forward. Try −10° and adjust from there. **Reset** restores these four controls. The standalone studio remembers changes. Equibop starts each private session with the defaults.
 4. With the controls focused, press **F** or click **Hold view** to fix the camera in place. The avatar, hands and any shared monitors keep updating. Press **F** again to ease back to your current pose. **R** releases the hold and recalibrates. Changing views or stopping the camera also releases the hold.
-5. In **Desk setup** enable **Follow keyboard & mouse** to move the hands as you work. Pause pointer activity and raise a hand to gesture.
+5. In **Desk setup** enable **Follow keyboard & mouse** to move the hands as you work. Pause pointer activity and raise a hand to gesture. A hand at chest height is enough.
 
 ## Standalone studio
 
@@ -81,7 +81,7 @@ This works with the normal Discord app and other apps that accept a webcam. No m
 ### Share the standalone window
 
 1. Choose **Studio** for a side view with the laptop, **Portrait** for eye contact, or **Desk** for the full setup.
-2. Click **Start camera**. Allow Chrome camera access if prompted. Sit naturally facing the camera until **Tracking** appears. Press **R** to recenter at any time.
+2. Click **Start camera**. Allow Chrome camera access if prompted. Sit naturally facing the camera until **Tracking** appears. Press **R** to recenter at any time. Hands track best with light on you from the front, and close enough that your head fills about a quarter of the picture's height or more.
 3. Click **Open call window**. In the call application, share just the window named **RoomCast Live**. Keep the studio open. You can change the angle or settings without showing the controls.
 4. Click **Stop camera** to release the camera. Close the studio to close the output as well. If a call app already has exclusive camera access, turn its camera off while sharing the RoomCast window.
 

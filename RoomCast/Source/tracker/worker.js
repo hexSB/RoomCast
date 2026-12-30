@@ -6,7 +6,7 @@ importScripts('./vision_bundle.js', './pose.js');
   const { FaceLandmarker, HandLandmarker, FilesetResolver } = self.exports;
   const mapper = createPoseMapper();
   let face, hand, files, useHands, loadingHands;
-  let lastCheck = -Infinity, activeUntil = 0, inferenceMs = 16;
+  let lastCheck = -Infinity, faceAt = -Infinity, activeUntil = 0, inferenceMs = 16;
 
   function postError(message) {
     self.postMessage({ type: 'error', message });
@@ -20,6 +20,7 @@ importScripts('./vision_bundle.js', './pose.js');
         baseOptions: { modelAssetPath: './hand_landmarker.task' },
         runningMode: 'VIDEO',
         numHands: 2,
+        minHandPresenceConfidence: .3, // Fast hands blur.
       });
     } catch {
       postError('Hand tracking could not start. Turn hands off and retry.');
@@ -46,7 +47,9 @@ importScripts('./vision_bundle.js', './pose.js');
       const start = performance.now();
       const result = face.detectForVideo(bitmap, now);
       let hands;
-      if (!result.faceLandmarks.length || !useHands || !hand) {
+      // A hand in front of the face hides it, so hands go on for a while without one.
+      if (result.faceLandmarks.length) faceAt = now;
+      if (now - faceAt > 2000 || !useHands || !hand) {
         hands = null;
         lastCheck = -Infinity;
       } else {

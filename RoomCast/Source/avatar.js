@@ -599,14 +599,16 @@ function solveArm(s,{o,fingers,articulate,joints,bind}){
       // When the palm is over the face, bias it toward the camera.
       const nearFace=ease(1.007,1.14,palm.y)*ease(.345,.236,abs(palm.x-center.x))
       palm.z=mix(palm.z,Math.min(palm.z,center.z-.287),nearFace)
-      // Route a low right wrist around the condenser and boom arm.
+      // Route a low right wrist inside the condenser and boom arm, unless it is well past them.
       if(s===1) {
-        const nearMic=ease(-.53,-.41,palm.z)*ease(-.2,-.29,palm.z)*ease(1.14,.97,palm.y)
+        const nearMic=ease(-.53,-.41,palm.z)*ease(-.2,-.29,palm.z)*ease(1.14,.97,palm.y)*ease(.56,.42,palm.x)
         palm.x=mix(palm.x,Math.min(palm.x,.284),nearMic*(1-drive))
       }
     }
     const rise=ease(.855,1.173,palm.y)
     const lift=weight*rise
+    // Tracked digits and wrists count in full, except where they would reach the desk.
+    const tracked=weight*ease(.83,.93,palm.y)
     const lateral=clamp(palm.x-shoulder.x,-.32,.32)
     const yaw=s*.082-.51*lateral
     const roll=.58*lateral-s*.137+.036*sin(t*3.2+s)
@@ -616,11 +618,10 @@ function solveArm(s,{o,fingers,articulate,joints,bind}){
     const orientation=new THREE.Quaternion()
     if(target?.rotation)orientation.fromArray(target.rotation)
     else orientation.setFromEuler(new THREE.Euler(1.48+.045*sin(t*2.4+s),yaw,roll,'YXZ'))
-    const turn=target?.rotation ? ease(.86,1.01,palm.y) : ease(0,1,Math.min(1,rise*1.32))
-    o.quaternion.slerp(orientation,turn*weight)
+    o.quaternion.slerp(orientation,target?.rotation ? tracked : weight*ease(0,1,Math.min(1,rise*1.32)))
     const bendWrist=s===1?-.021*drive*desk.grip*ease(.286,.323,palm.x)*ease(-.54,-.433,palm.z):0
-    const digits=target?.fingers
-    articulate(drive*desk.grip,lift,bendWrist,lift*(digits?.[0]??0))
+    const digits=target?.fingers,shape=digits?tracked:lift
+    articulate(drive*desk.grip,shape,bendWrist,shape*(digits?.[0]??0))
     const offset=V(bendWrist,0,.046).applyQuaternion(o.quaternion)
     const wrist=palm.clone().add(offset), line=wrist.clone().sub(shoulder)
     if(drive && line.length()>.559){
@@ -638,9 +639,9 @@ function solveArm(s,{o,fingers,articulate,joints,bind}){
       const spread=-s*(i-1.5)*desk.spread-(i>=2?.205*desk.grip:0)
       const curl=digits?.[i+1]
       const fan=digits ? (.012+.224*digits[5])*(1-.94*curl) : .158+.027*open
-      f.rotation.x=mix(desk.flex[i],digits ? .08-1.38*curl : -.088+.081*open-.024*i,lift)
-      f.rotation.y=mix(spread-(i===0?.195*desk.scroll:0),-s*(i-1.5)*fan,lift)
-      joints[i](-mix(desk.curl[i],digits ? 1.42*curl-.12 : .034+.043*i-.03*open,lift))
+      f.rotation.x=mix(desk.flex[i],digits ? .08-1.38*curl-.16*curl**3 : -.088+.081*open-.024*i,shape)
+      f.rotation.y=mix(spread-(i===0?.195*desk.scroll:0),-s*(i-1.5)*fan,shape)
+      joints[i](-mix(desk.curl[i],digits ? 1.42*curl-.12+.3*curl**3 : .034+.043*i-.03*open,shape))
     })
     // Carry a local bend direction with the forearm's swing. Unlike a fixed
     // world-space pole, this stays continuous when a hand crosses the chest.

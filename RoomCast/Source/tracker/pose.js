@@ -3,7 +3,7 @@ function createPoseMapper() {
   const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
   const valid = p => Number.isFinite(p?.x) && Number.isFinite(p.y) && Number.isFinite(p.z ?? 0);
   const keys = ['leftHand', 'rightHand'];
-  let neutral, origin, lastHands, tracks = [];
+  let neutral, origin, lastFace, lastHands, tracks = [];
 
   function clearHands() {
     tracks = [];
@@ -15,7 +15,11 @@ function createPoseMapper() {
     const points = result.faceLandmarks[0];
     if (!points || m?.length !== 16 || !m.every(Number.isFinite) || Math.hypot(m[8], m[9], m[10]) < .001) {
       lastHands = null;
-      return null;
+      // A hand in front of the face hides it. Hold the head while the hands go on.
+      if (!origin || !lastFace || now - lastFace.time > 2000 || !hands?.landmarks.length) return null;
+      const pose = { ...lastFace.pose };
+      locate(pose, hands, width, height, now);
+      return pose;
     }
     neutral ??= Array.from(m);
 
@@ -69,6 +73,7 @@ function createPoseMapper() {
         };
       }
     }
+    lastFace = { time: now, pose: { ...pose } };
     if (origin && hands) {
       locate(pose, hands, width, height, now);
       lastHands = { time: now, leftHand: pose.leftHand, rightHand: pose.rightHand };
@@ -199,7 +204,7 @@ function createPoseMapper() {
   }
 
   function reset() {
-    neutral = origin = null;
+    neutral = origin = lastFace = null;
     clearHands();
   }
   return { measure, reset, clearHands };

@@ -218,7 +218,8 @@ export function createTracker({ onPose, onStatus, onNoGPU }) {
     const request = id => navigator.mediaDevices.getUserMedia({
       video: {
         ...(id ? { deviceId: { exact: id } } : { facingMode: 'user' }),
-        width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 },
+        // Wide, so raised hands stay in the picture. A 4:3 camera keeps its own format instead of a cut one.
+        width: { ideal: 640 }, height: { ideal: 360 }, resizeMode: 'none', frameRate: { ideal: 30 },
       },
       audio: false,
     });

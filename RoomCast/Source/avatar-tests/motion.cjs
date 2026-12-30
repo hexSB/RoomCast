@@ -83,6 +83,24 @@ assert(hands[1].position.x>.27)
 const hand={x:.407,y:1.23,z:-.25,confidence:1}
 const wave=play({x:0,y:0},18,{rightHand:hand})
 assert(hands[1].position.distanceTo(hand)<.001)
+// A tracked hand in front of the chest shows its own curl and wrist in full.
+const turned=new T.Quaternion().setFromEuler(new T.Euler(1.4,.9,.3,'YXZ'))
+const chest=(y,curl)=>{
+  play(null,1,{rightHand:{x:.25,y,z:-.25,confidence:1,rotation:turned.toArray(),fingers:Array(6).fill(curl)}})
+  return fingers[1].slice(0,4).map(f=>f.rotation.x)
+}
+for(const curl of [0,.5,1]){
+  const high=chest(1.25,curl),low=chest(.96,curl)
+  assert(low.every((x,i)=>Math.abs(x-high[i])<1e-9)&&hands[1].quaternion.angleTo(turned)<1e-6)
+}
+// The microphone detour must not swallow the space beyond it.
+let across=0
+for(let x=.2;x<.601;x+=.02){
+  play(null,1,{rightHand:{x,y:1,z:-.35,confidence:1}})
+  assert(hands[1].position.x>across)
+  across=hands[1].position.x
+}
+assert(across>.58)
 const clean={mouth:.33}
 assert.equal(play(null,1,clean).pose,clean)
 assert.deepEqual(signature(),base)

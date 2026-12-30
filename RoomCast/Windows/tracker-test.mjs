@@ -35,7 +35,7 @@ async function wasm(from=0){
     await import('/vision_bundle.js')
     const {FaceLandmarker,HandLandmarker,FilesetResolver}=window.exports,files=await FilesetResolver.forVisionTasks('/wasm')
     const face=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'/face_landmarker.task'},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true})
-    const hand=await HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'/hand_landmarker.task'},runningMode:'VIDEO',numHands:2})
+    const hand=await HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'/hand_landmarker.task'},runningMode:'VIDEO',numHands:2,minHandPresenceConfidence:.3})
     const all=[]
     let spent=0
     for(let i=from;i<times.length;i++){

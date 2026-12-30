@@ -32,7 +32,7 @@ static int (*handClose)(void *,char **);
 static const int Srgba=2,Video=2;
 static void *face,*hand;
 static std::wstring models;
-static double lastCheck,activeUntil,inferenceMs;
+static double lastCheck,activeUntil,inferenceMs,faceAt;
 static bool onGpu;
 
 static bool load(const std::wstring &path) {
@@ -83,7 +83,7 @@ static bool openFace() {
 bool trackerOpen(const std::wstring &folder,bool gpu,std::string &error) {
     trackerClose();
     models=folder+L"\\";
-    lastCheck=-INFINITY;
+    lastCheck=faceAt=-INFINITY;
     activeUntil=0;
     inferenceMs=16;
     onGpu=gpu && gpuOpen(models);
@@ -103,7 +103,7 @@ void trackerClose() {
 
 static bool openHands() {
     std::vector<char> model=read(models+L"hand_landmarker.task");
-    HandOptions options{{model.data(),unsigned(model.size()),nullptr,0},Video,2,.5f,.5f,.5f,nullptr};
+    HandOptions options{{model.data(),unsigned(model.size()),nullptr,0},Video,2,.5f,.3f,.5f,nullptr};
     if (!model.empty() && !handCreate(&options,&hand,nullptr)) return true;
     hand=nullptr;
     return false;
@@ -194,8 +194,10 @@ std::string trackerRun(const uint8_t *rgba,int width,int height,int64_t ms,bool 
             out+='}';
         });
         out+='}';
+        // A hand in front of the face hides it, so hands go on for a while without one.
+        if (f.count) faceAt=ms;
         // No "hands" means this pass was skipped.
-        if (!f.count || !hands) {
+        if (ms-faceAt>2000 || !hands) {
             out+=",\"hands\":null";
             lastCheck=-INFINITY;
         } else if (check) {
