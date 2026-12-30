@@ -99,8 +99,8 @@ const rcCard = rcRoom ? ${jsx}(${components}.Card, { defaultPadding: true, class
         ${jsx}(${components}.Paragraph, null, "Your tracking camera and RoomCast controls stay private. Viewers can see displays you show in Desk setup."),
         !${selected} ? null : rcPage.canShareAudio ? ${jsx}(${components}.FormSwitch, {
             title: "Share System Audio",
-            description: "Includes Discord voices and sounds from other apps, even when hidden. People in the call may hear themselves.",
-            value: rcPage.audio === true,
+            description: "Includes sounds from other apps, even when hidden. Call audio and sounds from Equibop are left out.",
+            value: rcPage.audio !== false,
             onChange: value => rcShow(page => ({ ...page, audio: value === true })),
             hideBorder: true
         }) : ${jsx}(${components}.Paragraph, { role: "status" }, "System audio is unavailable for this share."),
@@ -118,7 +118,7 @@ const rcEmpty = rcEnabled && !rcRoom && !${screens}.length ? ${jsx}(${components
 
     const start = `
 if (!${selected} || rc.pending) return;
-${current} = rcRoom ? { ...rcSettings, audio: rcPage.canShareAudio && rcPage.audio === true } : ${settings};
+${current} = rcRoom ? { ...rcSettings, audio: rcPage.canShareAudio && rcPage.audio !== false } : ${settings};
 ${submit}({ id: ${selected}, ...${current} });
 if (rcRoom && ${current}.audio) ${current}.roomCastClosed = rc.closed;
 ${close}();
