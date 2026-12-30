@@ -78,7 +78,7 @@ const mac = await load();
 assert.match(mac.event.returnValue, /Share System Audio/);
 assert.match(mac.event.returnValue, /roomcast:scene/);
 assert.match(mac.event.returnValue, /sharing an Equibop window includes call audio/);
-assert.match(mac.event.returnValue, /Includes Discord voices/);
+assert.match(mac.event.returnValue, /Call audio and sounds from Equibop are left out/);
 assert.equal(typeof mac.handler, "function");
 assert.throws(() => mac.ipcMain.emit("VCD_GET_RENDERER_SCRIPT", { senderFrame: { url: "https://example.com" } }));
 
@@ -128,7 +128,7 @@ const video = Object.freeze({ name: "RoomCast clean frame" });
 const scene = { id: "roomcast:scene" };
 for (const [choice, requested, expected] of [
     [scene, true, undefined],
-    [{ ...scene, audio: true }, true, "loopback"],
+    [{ ...scene, audio: true }, true, "loopbackWithoutChrome"],
     [{ ...scene, audio: false }, true, undefined],
     [{ ...scene, audio: "true" }, true, undefined],
     [{ ...scene, audio: 1 }, true, undefined],

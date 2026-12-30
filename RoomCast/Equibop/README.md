@@ -18,7 +18,7 @@ If motion is uneven, try 1080p at 30 fps with clarity on. If fluid motion matter
 
 ## System audio
 
-The switch uses the same Mac audio capture as sharing an Equibop window. It includes Discord voices, alert sounds and sound from other apps on your Mac, even if no monitor is visible in the room. Participants listening to the stream may hear themselves. The microphone remains a separate call setting.
+The switch uses the same Mac audio capture as sharing a screen. It includes alert sounds and sound from other apps on your Mac, even if no monitor is visible in the room. Equibop is left out, including call voices and anything played inside it, so participants do not hear themselves. A separate Discord app or a browser call is still included. The microphone remains a separate call setting.
 
 The private header shows **System audio on** when you share sound. **Hide**, **Stop screens** and **Stop camera** leave the sound on. End the share to stop it. To share the room silently, start again with the switch off. If the share request only supports video, the picker says so. If macOS requests **Screen & System Audio Recording**, use the permission for Equibop. This setting only applies to the RoomCast tab in Equibop.
 
