@@ -109,14 +109,14 @@ def test(root,restricted):
         exe=project/'MacOS'/name
         src=folder/(name+'.m');src.write_text(source)
         args=['clang','-mmacosx-version-min=13.0','-Os','-fobjc-arc',src,*extra,'-o',exe]
-        for f in ['Cocoa','CoreGraphics','CoreMedia','CoreImage','CoreVideo','ScreenCaptureKit','ImageIO']:
+        for f in ['Cocoa','CoreGraphics','ColorSync','CoreMedia','CoreImage','CoreVideo','ScreenCaptureKit','ImageIO']:
             args+=['-framework',f]
         subprocess.run(args,check=True)
         return exe
     with TemporaryDirectory() as tmp:
         folder=Path(tmp)
         with child(compile_app('DeskPixels',panels)) as window:
-            exe=compile_app('RoomCast',restricted.replace('getpid()',str(window.pid)),[root/'activity.c',root/'launch.m'])
+            exe=compile_app('RoomCast',restricted.replace('getpid()',str(window.pid))+'\nint trackMain(void){return 1;} int cameraMain(void){return 1;}',[root/'activity.c',root/'launch.m'])
             resources=exe.parents[1]/'Resources'
             (resources/'Studio').mkdir(parents=True)
             installed=root.parent/'RoomCast.app'/'Contents'/'Resources'

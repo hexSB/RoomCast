@@ -54,7 +54,7 @@ python3 icon.py "$root/RoomCast/RoomCast.app/Contents/Resources/RoomCast.icns" "
 echo '1 ICON "RoomCast.ico"' | x86_64-w64-mingw32-windres -I "$out/files" -o "$out/icon.o"
 $compile -O3 -Wall -Wextra -Wno-cast-function-type -municode -mwindows -static -s RoomCast.cpp "$out/"{tracker,tracker-gpu,tracker-net,icon}.o \
   -isystem "$sdk/build/native/include" "$sdk/build/native/x64/WebView2Loader.dll" \
-  -lole32 -luuid -ldwmapi -lshlwapi -lgdi32 -o "$out/files/RoomCast.exe"
+  -lole32 -luuid -ldwmapi -lwtsapi32 -lshlwapi -lgdi32 -o "$out/files/RoomCast.exe"
 
 cp "$sdk/build/native/x64/WebView2Loader.dll" "$out/files/"
 cp "$cache/webview2-setup.exe" "$out/"

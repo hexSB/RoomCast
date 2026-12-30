@@ -16,14 +16,18 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
     let saved
     try{saved=JSON.parse(fs.readFileSync(settings,'utf8'))}catch{}
     return {
+      ...(Array.isArray(saved?.screens)?{screens:saved.screens}:{}),
       room:typeof saved?.room==='string'&&exists(saved.room)?saved.room:'',
-      // Display names by room, then by screen. The bedroom's name is empty.
+      // Display choices by room, then by screen. Older builds stored names only. The bedroom's name is empty.
       displays:saved?.displays&&typeof saved.displays==='object'?saved.displays:{}
     }
   }
   function chosen(room){
     const names=read().displays[room]
-    return Array.from({length:16},(_,i)=>typeof names?.[i]==='string'?names[i]:'')
+    return Array.from({length:16},(_,i)=>{
+      const d=names?.[i]
+      return typeof d==='string'||(typeof d?.key==='string'&&typeof d.shown==='boolean')?d:''
+    })
   }
   function save(change){
     const next=settings+'.'+randomUUID()
@@ -113,11 +117,19 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
           status=204
         }
       }else if(url.pathname==='/rooms/import')status=await add(req,name,!!activate)
-      else if(url.pathname==='/rooms/display'){
+      else if(url.pathname==='/rooms/pause'&&activate){
+        const {displays}=read()
+        for(const choices of Object.values(displays))if(Array.isArray(choices))
+          for(const d of choices)if(d?.key)d.paused=true
+        save({displays})
+        status=204
+      }else if(url.pathname==='/rooms/display'){
         const slot=url.searchParams.get('slot')
         status=400
         if(/^([0-9]|1[0-5])$/.test(slot)&&name.length<=256){
-          save({displays:{...read().displays,[room]:chosen(room).with(Number(slot),name)}})
+          const key=url.searchParams.get('key')
+          const choice=activate&&key&&key.length<=64?{key,shown:url.searchParams.get('shown')==='true'}:name
+          save({displays:{...read().displays,[room]:chosen(room).with(Number(slot),choice)}})
           status=204
         }
       }
@@ -128,6 +140,15 @@ function createRoomService(folder=process.env.ROOMCAST_DATA||path.join(base,'Roo
       'Cross-Origin-Resource-Policy':'same-origin',...(req.complete?{}:{Connection:'close'})})
     res.end(body)
   }
-  return {handle,read,file,stagedRoom,cancel}
+  // Kept separately from per-room Equibop choices. A second standalone
+  // launch may use a different loopback port and therefore another origin.
+  function screens(value){
+    if(value===undefined)return read().screens??[]
+    if(!Array.isArray(value)||value.length>16||value.some(s=>s!==null&&
+        (s.type!=='monitor'||typeof s.key!=='string'||!/^[0-9A-F]{8}(-[A-F0-9]{4}){3}-[A-F0-9]{12}$/.test(s.key)||
+         typeof s.shown!=='boolean'||typeof (s.paused??false)!=='boolean')))throw Error('Invalid screen preferences')
+    save({screens:value.map(s=>s&&({type:'monitor',key:s.key,shown:s.shown,paused:!!s.paused}))})
+  }
+  return {handle,read,file,stagedRoom,cancel,screens}
 }
 module.exports={createRoomService}

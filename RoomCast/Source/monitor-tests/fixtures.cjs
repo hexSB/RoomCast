@@ -8,6 +8,7 @@ const screens = [
   {id:'101', name:'Retina · Test', builtIn:true, width:3456, height:2234},
   {id:'202', name:'External · Test', builtIn:false, width:2560, height:1440}
 ]
+for(const d of screens)d.key='00000000-0000-0000-0000-000000000'+d.id
 const index = screens.findIndex(screen => screen.id === id)
 
 if (process.env.ROOMCAST_FIXTURE_DENIED === '1') {

@@ -22,9 +22,9 @@ To use less processor, turn on **Settings → Track on graphics card**. It start
 
 ## In Equibop
 
-1. End any ordinary desktop share, then choose **Share Screen → RoomCast → Open RoomCast**. Pick a view in the private window. Camera tracking and input tracking start off. Nothing is on the virtual monitors until you click **Show**.
+1. End any ordinary desktop share, then choose **Share Screen → RoomCast → Open RoomCast**. Pick a view in the private window. Camera tracking and input tracking start off. On first use the virtual monitors show artwork. Previously shown displays can return live, so check the room before going live.
 2. To put a Mac display on the 3D desk, open **Desk setup**. Click **Choose** under **Laptop** for the built-in Retina display on the far left, or under **Center** for the external display. Equibop lists only matching displays for each screen. If macOS prompts for **Screen & System Audio Recording**, grant it to the app named in the prompt. Reopen RoomCast if requested. Each display supplies video. You can add sound separately in Equibop.
-3. Inspect the **Preview only** image. Click **Show** to put it on the virtual monitor. Repeat for the other live screen if wanted. RoomCast remembers the displays you chose and reopens them as private previews next time, so you only click **Show**. **×** forgets a display. The right monitor always shows a northern lights picture. Shown displays stay live across all camera angles, including **Head POV** (8) and **POV** (4).
+3. Inspect the **Preview only** image. Click **Show** to put it on the virtual monitor. Repeat for the other live screen if wanted. Next session, RoomCast restores each matching display as you left it. A shown display returns live and a hidden one returns as a private preview. Displays saved by older versions start in preview until you click **Show** once. **×** forgets a display. The right monitor always shows a northern lights picture. Shown displays stay live across all camera angles, including **Head POV** (8) and **POV** (4).
 4. Return to the RoomCast tab in Equibop. Leave **Prefer Clarity** selected for readable screens. Start with 1080p at 60 fps. If motion stutters, try 30 fps at the same resolution. To include sound, turn on **Share System Audio** before **Go Live**. It starts off for every share. **Discord voices and other Mac apps are included, even when their windows are hidden.** People on the call may hear themselves. Check the room and click **Go Live**. If you are already streaming, **Show** makes the display visible immediately in the selected views.
 5. **Hide** replaces one display with artwork but keeps its private preview. **×** disconnects that display. **Stop screens** or **Shift + Esc** in the controls disconnects both. Hiding or stopping the displays leaves system audio on. Stop sharing in Equibop, close the controls or click **End session** to stop the room and its audio. **Stop camera** only releases the webcam.
 
@@ -66,7 +66,7 @@ Turn on **Settings → Dark room** to light the avatar and desk from the monitor
 
 ## Standalone studio
 
-Open **RoomCast.app** in Finder. It opens a studio window in a dedicated Chrome profile on this Mac. The avatar starts with demo motion. Camera, keyboard and mouse activity, and screen sharing start off each time. RoomCast remembers your room and screen preferences.
+Open **RoomCast.app** in Finder. It opens a studio window in a dedicated Chrome profile on this Mac. The avatar starts with demo motion. Camera and input tracking start off each time. RoomCast restores your room and any remembered displays.
 
 ### Use RoomCast as your camera in Discord
 
@@ -91,10 +91,12 @@ The settings button at the top changes cameras, output resolution and movement s
 
 ### Live monitor feeds on Mac and Windows
 
-RoomCast saves each monitor’s source type (screen, window or tab) and whether you showed it. After quitting, you need to approve a new capture in the picker. **Choose & show** immediately shares your selection if it matches the saved type. **Reconnect** opens a private preview, as does choosing a different type. **×** forgets the preference. RoomCast never saves the screen contents or window and tab titles.
+**Set up a full display once.** In **Desk setup → Choose**, pick the display by name and check the preview. Click **Show** to include it in the room. Next time you open RoomCast, that same display returns live. **Hide** keeps it private across restarts. A missing or ambiguous display stays off. Reconnect it and click **Retry**. If you previously used the browser picker, choose the display from the new list once so RoomCast can remember its identity.
+
+**Stop screens** pauses automatic sharing until you click **Resume**. **×** disconnects and forgets that display. The standalone Mac app supports two automatic display feeds. For additional sources, individual windows or tabs, use **This session**. That option uses the browser picker again after quitting. RoomCast saves preferences locally without saving screen contents or window titles.
 
 1. In the studio, open **Desk setup**. Turn on **Follow keyboard & mouse** to move the avatar’s arms as you work in any Mac app. This also works with the camera off. Switch it off to stop the activity reader.
-2. Under **Laptop**, click **Choose** and select the Retina display for the far left. Under **Center**, choose your external display. Chrome also lets you select individual windows or tabs. If macOS asks, allow Google Chrome to share your screen. You may need to reopen the app after changing system permissions.
+2. Under **Laptop**, choose the display for the far left. Under **Center**, choose the other display. If macOS asks for Screen Recording permission, allow the app named in the prompt. You may need to reopen the app after changing system permissions.
 3. Check each private preview before clicking **Show**. You can use either source independently. The far right monitor always shows the northern lights picture.
 4. Shown screens stay live when you change views or rooms. A hidden source still has an active capture session. **Hide** switches that monitor back to its artwork while keeping a preview. Click **×** to disconnect it.
 5. **Stop screens** or **Shift + Esc** disconnects all sources immediately. Use the shortcut with either RoomCast window focused. Closing the studio also stops all tracking and capture.
@@ -116,7 +118,7 @@ Head rotation and lean, blinks, brows, smile, mouth opening and visible hand pos
 
 RoomCast processes video in memory on this Mac. It does not record, upload or request microphone audio. The keyboard and mouse reader uses cursor coordinates, button states and elapsed times since scrolling or typing. It never reads keystroke identities, typed characters or clipboard contents. The camera and call window contain the rendered canvas, including any monitors you choose to show. The studio controls and raw camera feed stay out of the render.
 
-The app uses Chrome and Homebrew Node.js already installed here. The server binds to loopback and stops shortly after the last studio window closes. The app includes the models and runtime for offline use. Quality, demo, hand tracking and movement preferences are saved locally in the dedicated Chrome profile. Imported rooms, the chosen room and the names of displays chosen in Equibop are saved in the RoomCast folder under Application Support.
+The app uses Chrome and Homebrew Node.js already installed here. The server binds to loopback and stops shortly after the last studio window closes. The app includes the models and runtime for offline use. Quality, demo, hand tracking and movement preferences are saved locally in the dedicated Chrome profile. Imported rooms, the chosen room and saved display identities are saved in the RoomCast folder under Application Support.
 
 ## Inside the folder
 

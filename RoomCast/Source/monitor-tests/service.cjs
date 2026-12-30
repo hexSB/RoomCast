@@ -363,3 +363,17 @@ test('loopback HTTP flushes headers before pixels and stops a child on actual cl
   assert.equal(child.signalCode,'SIGTERM')
   assert.equal((await post('live/'+id,'clean')).status,409)
 })
+
+test('standalone capture binds the selected ID to its current UUID',t=>{
+  const {post,list,latest,children}=setup(t,null,{standalone:true,anySlot:true})
+  const key='00000000-0000-0000-0000-000000000101'
+  list([{...displays[0],key}])
+  const start=value=>post('preview/1/101','control','POST',{'x-roomcast-display':value})
+  assert.equal(start(undefined).status,403)
+  assert.equal(start(key.replace('101','202')).status,403)
+  assert.equal(children.length,1)
+  assert.equal(start(key).status,200)
+  assert.deepEqual(latest().args,['--studio-display','101',key])
+  list(displays)
+  assert.equal(start(key).status,403)
+})

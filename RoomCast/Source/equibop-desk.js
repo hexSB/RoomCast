@@ -14,7 +14,7 @@ export function setupEquibopDesk(input,hint){
   const help=id('deskHelp'),chooser=id('displayList')
   const note=text=>{
     help.classList.toggle('alert',!!text)
-    help.textContent=text||'Equibop is visible. RoomCast stays hidden. Check for private messages and camera previews before showing a display.'
+    help.textContent=text||'Shown displays reopen live next session. Hide keeps a private preview. Check for private messages before showing a display.'
     if(text&&id('deskPanel').hidden)hint(text,6500)
   }
   let listing=null
@@ -63,20 +63,26 @@ export function setupEquibopDesk(input,hint){
     }
     update()
   }
-  const remember=(s,name)=>roomRequest('display',{slot:s.index,name}).catch(console.error)
-  function preview(s,display){
+  function remember(s,forget=false){
+    const choice=forget?{name:''}:s.key?{key:s.key,shown:s.shown}:{name:s.sourceName}
+    return roomRequest('display',{slot:s.index,...choice}).catch(()=>note('Could not save the display choice.'))
+  }
+  function preview(s,display,restoreLive=false){
     cancelList()
     clear(s)
     note('')
     s.sourceName=display.name
+    s.key=display.key
     s.builtIn=display.builtIn
     const feed=openMonitor('preview/'+s.index+'/'+display.id,()=>{
-      if(s.feed===feed)update()
+      if(s.feed!==feed)return
+      if(restoreLive)toggle(s)
+      else update()
     },code=>{
       if(s.feed!==feed)return
       clear(s)
       note(failure[code]||failure[5])
-    })
+    },display.key)
     s.feed=feed
     feed.canvas.setAttribute('aria-label',display.name+' · private preview')
     feed.canvas.title=display.name
@@ -112,7 +118,7 @@ export function setupEquibopDesk(input,hint){
         name.textContent=d.name
         size.textContent=d.width+' × '+d.height
         option.append(name,size)
-        option.onclick=()=>{stopped=false;remember(s,d.name);preview(s,d)}
+        option.onclick=()=>{stopped=false;preview(s,d);remember(s)}
         chooser.append(option)
       }
       chooser.querySelector('.displayOption').focus({preventScroll:true})
@@ -131,24 +137,28 @@ export function setupEquibopDesk(input,hint){
     note('')
     const show=!s.shown
     s.busy=true
-    if(!show)s.shown=false
+    if(!show){s.shown=false;remember(s)}
     update()
     try{
       const response=await monitorRequest((show?'show/':'hide/')+feed.id,AbortSignal.timeout(4500))
       if(s.feed!==feed)return
       if(!response.ok||!feed.revision)throw Error('Lost monitor')
-      if(show)s.shown=true
+      if(show){s.shown=true;remember(s)}
       s.busy=false;update()
     }catch{
       if(s.feed===feed){clear(s);note(failure[5])}
     }
   }
-  function stopScreens(){
+  function close(){
     generation++
     stopped=true
     cancelList()
     for(const slot of slots)clear(slot)
     note('')
+  }
+  function stopScreens(){
+    close()
+    roomRequest('pause').catch(()=>note('Could not save the stop.'))
   }
   id('stopScreens').onclick=stopScreens
   function layout(imported){
@@ -170,18 +180,19 @@ export function setupEquibopDesk(input,hint){
       const s=visible[i]??=slots.find(s=>!s.feed&&!visible.includes(s))??slot(slots.length)
       mountScreen(s,card,i)
       s.action.onclick=()=>toggle(s)
-      s.remove.onclick=()=>{generation++;remember(s,'');cancelList();clear(s);note('')}
+      s.remove.onclick=()=>{generation++;remember(s,true);cancelList();clear(s);note('')}
     })
     note('');update()
     const version=++generation
     if(!stopped)reconnect(version).catch(console.error)
   }
-  // Reopen last time's displays as private previews. Only Show publishes them.
+  // Only a unique monitor ID with a saved Show decision may go live.
+  // Legacy display names are allowed to reconnect privately.
   async function reconnect(version){
     await window.roomCastReady
     const {displays:names}=await (await roomRequest('list')).json()
     if(version!==generation)return
-    for(const s of visible)if(s.feed&&names[s.index]!==s.sourceName)remember(s,s.sourceName)
+    for(const s of visible)if(s.feed)remember(s)
     if(!visible.some(s=>!s.feed&&names[s.index]))return
     const r=await monitorRequest('list')
     if(!r.ok)return
@@ -189,13 +200,15 @@ export function setupEquibopDesk(input,hint){
     if(version!==generation)return
     const used=new Set()
     for(const s of visible){
-      // Two identical monitors share a name, so give each screen its own first.
-      const same=displays.filter(d=>d.name===names[s.index]&&fits(d,s))
-      const display=same.find(d=>!used.has(d.id))??same[0]
-      if(!display||s.feed)continue
+      const saved=names[s.index]
+      if(s.feed||!saved||saved.paused)continue
+      const same=displays.filter(d=>saved.key?d.key===saved.key:d.name===saved)
+      if(saved.key&&same.length!==1)continue
+      const display=same.find(d=>!used.has(d.id)&&fits(d,s))??same.find(d=>fits(d,s))
+      if(!display)continue
       used.add(display.id)
-      preview(s,display)
+      preview(s,display,!!saved.key&&saved.shown)
     }
   }
-  return {stopScreens,cancelList,layout}
+  return {stopScreens,close,cancelList,layout}
 }

@@ -1,6 +1,7 @@
 import {makeStage} from './stage.js'
 import {createTracker} from './tracking.js'
 import {connectActivity,setupDesk} from './desk-live.js'
+import {loadDisplays} from './native-displays.js'
 import {setupEquibopDesk} from './equibop-desk.js'
 import {controllerLink} from './link.js'
 import {makeVideo} from './live-video.js'
@@ -197,7 +198,7 @@ function toggleVideo(){
 }
 window.addEventListener('pagehide',()=>{
   video.stop()
-  desk?.stopScreens()
+  desk?.close?.()
   disconnectActivity?.()
   releaseFeed()
   if(pop&&!pop.closed)pop.close()
@@ -286,6 +287,7 @@ function replaceDesk(next){
   if(!link)window.stopRoomCastScreens=desk.stopScreens
 }
 async function bind(){
+  if(!link)await loadDisplays(hint)
   disconnectActivity=connectActivity(stage.input,hint)
   replaceDesk()
   await setupRooms({hint,stage,link,replaceDesk})

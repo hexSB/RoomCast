@@ -13,16 +13,17 @@ def replace(before,after):
     source=source.replace(before,after)
 replace('!CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()', '!CGPreflightScreenCaptureAccess()')
 replace('config.showsCursor=YES;', 'config.showsCursor=NO;')
+replace('filter=[[SCContentFilter alloc] initWithDisplay:target excludingWindows:omit];','[self finish:RCUnsafe]; return;')
 # Restrict the production allowlist further. Do not create a stream for any
 # other application, even if many normal applications would be eligible.
-replace('SCContentFilter *filter=[[SCContentFilter alloc] initWithDisplay:target includingApplications:allowed exceptingWindows:host];', '''
+replace('filter=[[SCContentFilter alloc] initWithDisplay:target includingApplications:allowed exceptingWindows:host];', '''
     SCRunningApplication *only=nil;
     for (SCRunningApplication *a in allowed) {
         if (a.processID==getpid() && [a.bundleIdentifier isEqual:@"local.test.DeskPixels"]) only=a;
     }
     if(!only) {fprintf(stderr,"Generated process unavailable\\n");_exit(27);}
     allowed=@[only];
-    SCContentFilter *filter=[[SCContentFilter alloc] initWithDisplay:target includingApplications:@[only] exceptingWindows:@[]];
+    filter=[[SCContentFilter alloc] initWithDisplay:target includingApplications:@[only] exceptingWindows:@[]];
     if (@available(macOS 15.2,*)) {
         if(filter.includedApplications.count!=1||filter.includedApplications[0].processID!=getpid()) _exit(28);
         for(SCWindow *w in filter.includedWindows) if(w.owningApplication.processID!=getpid()) _exit(29);
@@ -96,7 +97,7 @@ with TemporaryDirectory() as tmp:
     exe=project/'MacOS'/'DeskPixels'
     src=Path(tmp)/'probe.m';src.write_text(source)
     args=['clang','-mmacosx-version-min=13.0','-Os','-fobjc-arc',src,'-o',exe]
-    for framework in ['Cocoa','CoreGraphics','CoreMedia','CoreImage','CoreVideo','ScreenCaptureKit','ImageIO']:
+    for framework in ['Cocoa','CoreGraphics','ColorSync','CoreMedia','CoreImage','CoreVideo','ScreenCaptureKit','ImageIO']:
         args+=['-framework',framework]
     subprocess.run(args,check=True)
     result=0

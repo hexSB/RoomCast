@@ -45,7 +45,7 @@ function framed(emit){
   }
 }
 
-function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
+function createMonitorService(executable,{spawn=realSpawn,anySlot=false,standalone=false}={}){
   let closed=false, sequence=0, listing=null
   const slots=[], displays=new Map()
 
@@ -105,9 +105,12 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
         !dimension(d.width)||!dimension(d.height))||new Set(items.map(d=>d.id)).size!==items.length)return end(res,502)
       // In the bedroom slot 0 is the laptop. A change in macOS display order cannot move
       // a private preview or its shared stream to the other desk surface.
-      for(const d of items)displays.set(d.id,d.builtIn?'0':'1')
+      for(const d of items){
+        if(typeof d.key!=='string'||!/^[A-F0-9]{8}(-[A-F0-9]{4}){3}-[A-F0-9]{12}$/.test(d.key))delete d.key
+        displays.set(d.id,d)
+      }
       res.setHeader('Content-Type','application/json; charset=utf-8')
-      end(res,200,JSON.stringify(items.map(({id,name,width,height,builtIn})=>({id,name,width,height,builtIn}))))
+      end(res,200,JSON.stringify(items.map(({id,name,width,height,builtIn,key})=>({id,name,width,height,builtIn,key}))))
     })
   }
 
@@ -132,8 +135,10 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
     }else if(beat)feed.live.write(heartbeat)
   }
 
-  function preview(res,slot,display){
-    if(anySlot?!displays.has(display):displays.get(display)!==slot)return end(res,403)
+  function preview(res,slot,display,key){
+    const item=displays.get(display)
+    if(!item||(!anySlot&&item.builtIn!==(slot==='0')))return end(res,403)
+    if((standalone&&!key)||(key&&key!==item.key))return end(res,403)
     if(sequence===maxId)return end(res,503)
     // A Bedroom source and a parked custom source may have the same
     // screen number. Replacing either must leave the other capture intact.
@@ -169,7 +174,9 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
       if(!res.writableNeedDrain)refresh()
       flush(packet===heartbeat)
     })
-    feed.stop=launch(['--monitor-stream',display],res,45000,consume,code=>{
+    const args=[standalone?'--studio-display':'--monitor-stream',display]
+    if(item.key)args.push(item.key)
+    feed.stop=launch(args,res,45000,consume,code=>{
       const terminal=[3,4,5].includes(code)?header(0xfffffff0+code):undefined
       slots[index]=null
       feed.latest=null
@@ -190,7 +197,7 @@ function createMonitorService(executable,{spawn=realSpawn,anySlot=false}={}){
     if(!match||+match[4]>maxId)return end(res,404)
     const [,start,slot,op,id]=match
     if((role==='clean')!==(op==='live'))return end(res,403)
-    if(start)return preview(res,slot,id)
+    if(start)return preview(res,slot,id,req.headers['x-roomcast-display'])
     const feed=slots.find(f=>f?.id===+id)
     if(op==='stop'||op==='hide'){
       if(feed)op==='stop'?feed.stop():revoke(feed)

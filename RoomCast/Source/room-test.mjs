@@ -275,7 +275,8 @@ try{
     }
   })
   // The external display may go on any screen of an imported room.
-  assert.deepEqual(saved().displays['My room-'].slice(0,3),['External · Test','External · Test',''])
+  const external={key:'00000000-0000-0000-0000-000000000202',shown:false}
+  assert.deepEqual(saved().displays['My room-'].slice(0,3),[external,external,''])
   assert.equal(saved().displays[''][1],'DELL')
   await equibop(async p=>{
     for(const i of [0,1])await mode(p,i,'preview')
@@ -284,7 +285,7 @@ try{
     await p.click('[data-screen="0"] .remove')
     await mode(p,0,'idle')
   })
-  assert.deepEqual(saved().displays['My room-'].slice(0,2),['','External · Test'])
+  assert.deepEqual(saved().displays['My room-'].slice(0,2),['',external])
   console.log('PASS Equibop draws the same room and reopens displays as private previews only')
 
   await equibop(async(p,clean)=>{
@@ -329,6 +330,22 @@ try{
     assert.equal(saved().room,'My room-')
   })
   console.log('PASS Equibop room changes keep both pages open, roll back failed loads and retain approved displays')
+
+  await equibop(async p=>{
+    await mode(p,1,'live')
+    await p.click('#desk')
+    await p.click('[data-screen="1"] .source')
+    await mode(p,1,'preview')
+    await p.waitForTimeout(200)
+  })
+  await equibop(async p=>{
+    await mode(p,1,'preview')
+    await p.click('#stopScreens')
+    await mode(p,1,'idle')
+    await p.waitForTimeout(200)
+  })
+  assert(saved().displays['My room-'][1].paused)
+  console.log('PASS Equibop restores approved display, respects Hide and persists Stop')
 
   fs.writeFileSync(path.join(data,'Rooms','My room-.glb'),'glTF damaged')
   await p.reload();await p.waitForSelector('[data-ready]')

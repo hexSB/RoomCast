@@ -16,7 +16,7 @@ for file in tracker.mm tracker-net.mm ../Windows/tracker.cpp ../Windows/tracker-
   clang++ -std=c++17 -mmacosx-version-min=13.0 -O2 -fobjc-arc -Wall -Wextra -include tracker-mac.h -c $file -o "$OUT/work/${file:t}.o"
 done
 clang -mmacosx-version-min=13.0 -Os -fobjc-arc -framework Cocoa -framework CoreGraphics \
-  -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework CoreImage -framework ImageIO \
+  -framework ColorSync -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework CoreImage -framework ImageIO \
   -framework AVFoundation -framework CoreMediaIO -framework VideoToolbox \
   -framework Metal -framework MetalPerformanceShaders -framework MetalPerformanceShadersGraph -lc++ \
   launch.m activity.c monitor.m camera.m "$OUT/work/"tracker*.o -o "$app/Contents/MacOS/RoomCast"

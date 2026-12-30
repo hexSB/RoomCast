@@ -1,6 +1,7 @@
 // RoomCast.exe shows the studio in a WebView2 window. The page and this program talk with small JSON
 // messages. Pictures travel in shared buffers: "camera" from the page, "webcam" for tracking.
 #include <windows.h>
+#include <wtsapi32.h>
 #include <WebView2.h>
 #include <dwmapi.h>
 #include <shlwapi.h>
@@ -81,6 +82,8 @@ static void unshare(ICoreWebView2SharedBuffer *&buffer) {
     if (buffer) { buffer->Close(); buffer->Release(); }
     buffer=nullptr;
 }
+
+#include "displays.h"
 
 // ---- Camera ----
 
@@ -267,6 +270,7 @@ static void trackStop() { PostThreadMessageW(trackId,TrackClose,0,0); }
 
 // A new, reloaded or crashed page starts with everything off.
 static void reset() {
+    stopDisplays(false);
     cameraStop();
     trackStop();
     if (deskOn) desk(false);
@@ -282,6 +286,7 @@ static void receive(const wstring &json) {
     else if (type==L"desk-stop") desk(false);
     else if (type==L"call-focus") focus(call.handle);
     else if (type==L"track-stop") trackStop();
+    else if (!type.compare(0,8,L"display-")) displayMessage(type,json);
     else trackMessage(type,json);
 }
 
@@ -465,6 +470,21 @@ static LRESULT CALLBACK windowEvents(HWND handle,UINT message,WPARAM w,LPARAM l)
     case WM_INPUT: deskInput((HRAWINPUT)l); break;
     case WM_TIMER: deskTick(); break;
     case ArrivedMessage: if (frames) postWatch(true); break;
+    case WM_WTSSESSION_CHANGE:
+        if (w==WTS_SESSION_LOCK || w==WTS_CONSOLE_DISCONNECT || w==WTS_REMOTE_DISCONNECT) stopDisplays(true);
+        break;
+    case WM_POWERBROADCAST:
+        if (w==PBT_APMSUSPEND) stopDisplays(true);
+        break;
+    case WM_DISPLAYCHANGE:
+        if (window==&studio) stopDisplays(true);
+        break;
+    case DisplayMessage:
+        if (w<std::size(feeds) && feeds[w].request) {
+            if (l==-feeds[w].request) stopDisplay(feeds[w],true);
+            else if (l==feeds[w].request) post(L"{\"type\":\"display-frame\",\"request\":"+std::to_wstring(l)+L"}");
+        }
+        break;
     case TrackMessage: {
         wstring *json=(wstring *)l;
         post(*json);
@@ -472,7 +492,7 @@ static LRESULT CALLBACK windowEvents(HWND handle,UINT message,WPARAM w,LPARAM l)
         break;
     }
     case WM_DESTROY:
-        if (window==&studio) { reset(); PostQuitMessage(0); }
+        if (window==&studio) { WTSUnRegisterSessionNotification(handle); reset(); PostQuitMessage(0); }
         if (window->controller) { window->controller->Close(); window->controller->Release(); }
         if (window->web) window->web->Release();
         *window={};
@@ -518,6 +538,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int asked) {
     type.hbrBackground=CreateSolidBrush(RGB(13,18,27));
     for (auto name:{L"RoomCast",L"RoomCastLive"}) { type.lpszClassName=name; RegisterClassW(&type); }
     if (!openWindow(L"RoomCast",L"RoomCast",&studio,1220,850)) return 1;
+    WTSRegisterSessionNotification(studio.handle,NOTIFY_FOR_THIS_SESSION);
     wchar_t local[MAX_PATH*4];
     GetEnvironmentVariableW(L"LOCALAPPDATA",local,std::size(local));
     static Options options;

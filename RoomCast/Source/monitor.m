@@ -1,6 +1,7 @@
 // RoomCast's short-lived, single-display helper. stdout is a private, framed pipe.
 // No desktop enumeration, permission check or prompt runs when this file is loaded.
 #import <Cocoa/Cocoa.h>
+#import <ColorSync/ColorSync.h>
 #import <CoreImage/CoreImage.h>
 #import <ImageIO/ImageIO.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
@@ -207,6 +208,15 @@ static NSData *encodeFrame(CIContext *context, CVPixelBufferRef pixel, CGColorSp
 
 #ifndef ROOMCAST_MONITOR_SYNTHETIC
 
+// A display number may belong to a different monitor after reconnecting.
+static NSString *displayKey(CGDirectDisplayID number) {
+    CFUUIDRef uuid=CGDisplayCreateUUIDFromDisplayID(number);
+    if (!uuid) return nil;
+    NSString *key=CFBridgingRelease(CFUUIDCreateString(NULL,uuid));
+    CFRelease(uuid);
+    return key;
+}
+
 static int listDisplays(void) {
     NSMutableArray *items=[NSMutableArray array];
     NSMutableSet *seen=[NSMutableSet set];
@@ -215,7 +225,12 @@ static int listDisplays(void) {
         if ([seen containsObject:@(number)]) continue;
         NSDictionary *d=screenEntry(number,s.localizedName,[s convertRectToBacking:s.frame].size,
                                     items.count+1,CGDisplayIsBuiltin(number)!=0);
-        if (d) { [items addObject:d]; [seen addObject:@(number)]; }
+        if (d) {
+            NSMutableDictionary *item=d.mutableCopy;
+            item[@"key"]=displayKey(number) ?: @"";
+            [items addObject:item];
+            [seen addObject:@(number)];
+        }
     }
     NSData *json=[NSJSONSerialization dataWithJSONObject:items options:0 error:nil];
     return json && sendBytes(STDOUT_FILENO,json.bytes,json.length) && sendBytes(STDOUT_FILENO,"\n",1) ? 0 : RCFailure;
@@ -254,8 +269,10 @@ static void endOnSignal(int signo) { (void)signo; _exit(0); }
     uint64_t _lastPacket;
     BOOL _inactive;
     BOOL _includesChrome;
+    BOOL _standalone;
+    NSString *_key;
 }
-- (void)begin:(CGDirectDisplayID)display;
+- (void)begin:(CGDirectDisplayID)display key:(NSString *)key standalone:(BOOL)standalone;
 - (void)finish:(int)reason;
 @end
 
@@ -323,27 +340,37 @@ static void displayChanged(CGDirectDisplayID d,CGDisplayChangeSummaryFlags flags
         target=display;
     }
     if (!target || !activeDisplay(_display)) { [self finish:RCGone]; return; }
-    RCMatchesRunningProcess matches=^BOOL(SCRunningApplication *app) {
-        NSRunningApplication *live=[NSRunningApplication runningApplicationWithProcessIdentifier:app.processID];
-        return sameApplication(app,live);
-    };
-    NSArray<SCRunningApplication *> *allowed=eligibleApps(content.applications,content.windows,matches);
-    NSArray<SCWindow *> *host=hostWindows(content.windows,displayNumber(getenv("ROOMCAST_EQUIBOP_PID")),
-                                        displayNumber(getenv("ROOMCAST_EQUIBOP_WINDOW")),matches);
-    if (!allowed.count) { [self finish:RCUnsafe]; return; }
-    for (SCRunningApplication *app in allowed)
-        if ([app.bundleIdentifier.lowercaseString isEqual:@"com.google.chrome"]) _includesChrome=YES;
-    SCContentFilter *filter=[[SCContentFilter alloc] initWithDisplay:target includingApplications:allowed exceptingWindows:host];
-    if (!filter) { [self finish:RCUnsafe]; return; }
-    if (@available(macOS 14.2,*)) filter.includeMenuBar=NO;
-    if (@available(macOS 15.2,*)) {
-        if (!filter.includedApplications.count) { [self finish:RCUnsafe]; return; }
-        for (SCRunningApplication *e in filter.includedApplications) {
-            BOOL exact=NO;
-            for (SCRunningApplication *app in allowed) {
-                if (app.processID==e.processID && [app.bundleIdentifier isEqual:e.bundleIdentifier]) { exact=YES; break; }
+    if (_key && ![_key isEqual:displayKey(_display)]) { [self finish:RCGone]; return; }
+    SCContentFilter *filter;
+    if (_standalone) {
+        // A standalone share is a full display, just like the browser picker.
+        NSMutableArray *omit=[NSMutableArray array];
+        for (SCWindow *w in content.windows) if (studioTitle(w.title)) [omit addObject:w];
+        filter=[[SCContentFilter alloc] initWithDisplay:target excludingWindows:omit];
+        if (!filter) { [self finish:RCUnsafe]; return; }
+    } else {
+        RCMatchesRunningProcess matches=^BOOL(SCRunningApplication *app) {
+            NSRunningApplication *live=[NSRunningApplication runningApplicationWithProcessIdentifier:app.processID];
+            return sameApplication(app,live);
+        };
+        NSArray<SCRunningApplication *> *allowed=eligibleApps(content.applications,content.windows,matches);
+        NSArray<SCWindow *> *host=hostWindows(content.windows,displayNumber(getenv("ROOMCAST_EQUIBOP_PID")),
+                                            displayNumber(getenv("ROOMCAST_EQUIBOP_WINDOW")),matches);
+        if (!allowed.count) { [self finish:RCUnsafe]; return; }
+        for (SCRunningApplication *app in allowed)
+            if ([app.bundleIdentifier.lowercaseString isEqual:@"com.google.chrome"]) _includesChrome=YES;
+        filter=[[SCContentFilter alloc] initWithDisplay:target includingApplications:allowed exceptingWindows:host];
+        if (!filter) { [self finish:RCUnsafe]; return; }
+        if (@available(macOS 14.2,*)) filter.includeMenuBar=NO;
+        if (@available(macOS 15.2,*)) {
+            if (!filter.includedApplications.count) { [self finish:RCUnsafe]; return; }
+            for (SCRunningApplication *e in filter.includedApplications) {
+                BOOL exact=NO;
+                for (SCRunningApplication *app in allowed) {
+                    if (app.processID==e.processID && [app.bundleIdentifier isEqual:e.bundleIdentifier]) { exact=YES; break; }
+                }
+                if (!exact) { [self finish:RCUnsafe]; return; }
             }
-            if (!exact) { [self finish:RCUnsafe]; return; }
         }
     }
     CGSize pixels=fitVideo(CGSizeMake(target.width,target.height));
@@ -375,7 +402,9 @@ static void displayChanged(CGDirectDisplayID d,CGDisplayChangeSummaryFlags flags
     }];
 }
 
-- (void)begin:(CGDirectDisplayID)d {
+- (void)begin:(CGDirectDisplayID)d key:(NSString *)key standalone:(BOOL)standalone {
+    _standalone=standalone;
+    _key=key;
     _display=d;
     _frames=dispatch_queue_create("local.roomcast.monitor",DISPATCH_QUEUE_SERIAL);
     _input=dispatch_source_create(DISPATCH_SOURCE_TYPE_READ,STDIN_FILENO,0,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0));
@@ -404,7 +433,7 @@ static void displayChanged(CGDirectDisplayID d,CGDisplayChangeSummaryFlags flags
         usingBlock:^(NSNotification *note){ [self finish:RCUnsafe]; }];
     [workspace addObserverForName:NSWorkspaceDidTerminateApplicationNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         NSRunningApplication *app=note.userInfo[NSWorkspaceApplicationKey];
-        if ([app.bundleIdentifier.lowercaseString isEqual:RCEquibop]) [self finish:RCUnsafe];
+        if (!self->_standalone && [app.bundleIdentifier.lowercaseString isEqual:RCEquibop]) [self finish:RCUnsafe];
     }];
     [workspace addObserverForName:NSWorkspaceDidLaunchApplicationNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         NSRunningApplication *app=note.userInfo[NSWorkspaceApplicationKey];
@@ -425,9 +454,12 @@ int monitorMain(int argc,const char **argv) {
     @autoreleasepool {
         signal(SIGPIPE,SIG_IGN);
         if (argc==2 && !strcmp(argv[1],"--monitor-list")) return listDisplays();
-        if (argc!=3 || strcmp(argv[1],"--monitor-stream")) return RCUsage;
+        BOOL standalone=argc==4 && !strcmp(argv[1],"--studio-display");
+        if (!standalone && ((argc!=3 && argc!=4) || strcmp(argv[1],"--monitor-stream"))) return RCUsage;
         CGDirectDisplayID id=displayNumber(argv[2]);
         if (!id) return RCUsage;
+        NSString *key=argc==4 ? [NSString stringWithUTF8String:argv[3]] : nil;
+        if (argc==4 && ![key isEqual:displayKey(id)]) return RCGone;
         signal(SIGTERM,endOnSignal);
         struct pollfd p={STDIN_FILENO,POLLIN,0};
         if (poll(&p,1,0)!=0) return 0;
@@ -438,9 +470,9 @@ int monitorMain(int argc,const char **argv) {
         // Sonoma 14.0 and 14.1 have Presenter Overlay but lack per-frame metadata.
         if (@available(macOS 14.2,*)) { }
         else if (@available(macOS 14.0,*)) return RCUnsafe;
-        if (![NSRunningApplication runningApplicationsWithBundleIdentifier:RCEquibop].count) return RCUnsafe;
+        if (!standalone && ![NSRunningApplication runningApplicationsWithBundleIdentifier:RCEquibop].count) return RCUnsafe;
         RCMonitor *monitor=[RCMonitor new];
-        [monitor begin:id];
+        [monitor begin:id key:key standalone:standalone];
         CFRunLoopRun();
         return RCFailure;
     }

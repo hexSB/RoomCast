@@ -9,7 +9,7 @@ int main(int argc, const char **argv) {
   if (argc==2 && !strcmp(argv[1],"--camera")) return cameraMain();
   if (argc==2 && !strcmp(argv[1],"--track")) return trackMain();
   @autoreleasepool {
-    if (argc>=2 && (!strcmp(argv[1],"--monitor-list") || !strcmp(argv[1],"--monitor-stream")))
+    if (argc>=2 && (!strcmp(argv[1],"--monitor-list") || !strcmp(argv[1],"--monitor-stream") || !strcmp(argv[1],"--studio-display")))
       return monitorMain(argc,argv);
     NSBundle *bundle=NSBundle.mainBundle;
     NSString *path=[bundle pathForResource:@"server" ofType:@"cjs"];

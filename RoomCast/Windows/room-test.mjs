@@ -32,6 +32,7 @@ try{
   })
   await p.click('#desk')
   await p.click('[data-screen="0"] .source')
+  await p.locator('.displayOption').last().click()
   await p.waitForSelector('[data-mode=preview]')
   await p.click('[data-screen="0"] .source')
   await p.waitForSelector('[data-mode=live]')

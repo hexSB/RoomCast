@@ -1,15 +1,23 @@
 // A session-local role key is injected into each top-level document by
 // the loopback server. The receiving page can only read published feeds.
-export const monitorKey=document.querySelector('meta[name=roomcast-monitor]')?.content
-export function monitorRequest(action,signal){
+function launchKey(){
+  if(location.hash.startsWith('#displays=')){
+    const key=location.hash.slice(10)
+    history.replaceState(null,'',location.pathname)
+    sessionStorage.setItem('rc.displaySession',key)
+  }
+  return sessionStorage.getItem('rc.displaySession')
+}
+export const monitorKey=document.querySelector('meta[name=roomcast-monitor]')?.content||launchKey()
+export function monitorRequest(action,signal,key){
   if(!monitorKey)return Promise.reject(Error('Session ended'))
   return fetch('/monitors/'+action,{method:'POST',cache:'no-store',redirect:'error',
-    headers:{'X-RoomCast-Monitor':monitorKey},signal})
+    headers:{'X-RoomCast-Monitor':monitorKey,...(key?{'X-RoomCast-Display':key}:{})},signal})
 }
 
 // Input is length-prefixed JPEG from the native process, never from a
 // browser video or an IPC payload. Only the slot's own canvas is writable.
-export function openMonitor(action,ready,ended){
+export function openMonitor(action,ready,ended,key){
   const session=new AbortController(),{signal}=session
   const canvas=document.createElement('canvas')
   const ctx=canvas.getContext('2d',{alpha:false})
@@ -31,7 +39,7 @@ export function openMonitor(action,ready,ended){
     watchdog=setTimeout(()=>failed(5),ms)
   }
   async function read(){
-    const response=await monitorRequest(action,signal)
+    const response=await monitorRequest(action,signal,key)
     if(!response.ok)return failed(response.status===403?3:5)
     const id=Number(response.headers.get('x-roomcast-feed'))
     if(!Number.isInteger(id)||id<1||id>0xffffffff)return failed(4)
