@@ -184,7 +184,7 @@ try {
     await see("Your avatar is ready");
     await checkLive(true);
     await see("Share System Audio");
-    await see("Includes Discord voices and sounds from other apps, even when hidden. People in the call may hear themselves.");
+    await see("Includes sounds from other apps, even when hidden. Call audio and sounds from Equibop are left out.");
     await checkAudio(false);
     assert.equal(await page.$("img"), null);
     await checkPreferences("detail");

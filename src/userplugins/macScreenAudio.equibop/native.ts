@@ -107,7 +107,7 @@ function installCaptureHandler() {
             }
             if (streams && shareAudio) {
                 // @ts-expect-error Electron supports loopbackWithoutChrome but omits it from its types.
-                streams.audio = roomCast || ownWindow ? "loopback" : "loopbackWithoutChrome";
+                streams.audio = ownWindow ? "loopback" : "loopbackWithoutChrome";
             }
         } catch (error) {
             if (error !== "Aborted") logger.error("Screen sharing could not start.");

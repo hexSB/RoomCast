@@ -27,8 +27,8 @@ if(link){
   window.roomCastSharing=audio=>{
     title.textContent=audio===true?'Sharing room · System audio on':'Sharing room · Private controls'
     if(audio===true){
-      note.title='Private controls. System audio includes Discord voices and other Mac apps. End the share to stop audio.'
-      id('privacyInfo').textContent+=' System audio includes Discord voices and other Mac apps. Hiding a display keeps the sound on. End the share to stop it.'
+      note.title='Private controls. System audio includes other Mac apps, not Equibop or its calls. End the share to stop audio.'
+      id('privacyInfo').textContent+=' System audio includes other Mac apps, not Equibop or its calls. Hiding a display keeps the sound on. End the share to stop it.'
     }
   }
   const summary=document.createElement('span')
